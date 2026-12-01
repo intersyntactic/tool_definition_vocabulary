@@ -22,6 +22,11 @@
   refused by the airlock when it is proposed, not when the tool is read.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
+- `Field.orDefault` no longer throws a `TypeError` when its type argument is
+  wider than its schema's, as in `Field.orDefault<Object?>(…)`; a default
+  that is not the schema's type is an `ArgumentError`. The default is kept
+  as the schema reads it back, and `Schema.choice` copies its values, so a
+  list the caller changes afterwards changes neither.
 
 ## 0.8.0
 

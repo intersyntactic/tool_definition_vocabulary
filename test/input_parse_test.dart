@@ -286,4 +286,66 @@ void main() {
       );
     },
   );
+
+  test('a choice keeps its choices, though the list it came from changes', () {
+    final given = [Mode.list];
+    final input = Input.field(Field('mode', Schema.choice(given)));
+    given.add(Mode.stage);
+    expect(outcome(input, .of({'mode': 'stage'})), ('mode', 'one of list'));
+  });
+
+  group('a default whose type is inferred wider than its schema', () {
+    test('is read from an integer schema', () {
+      final input = Input.field(Field.orDefault('n', Schema.integer(), 5));
+      expect(input.read(.of({})), 5);
+      expect(input.schema['properties'], {
+        'n': {'type': 'integer', 'default': 5},
+      });
+    });
+
+    test('is written as a choice names it', () {
+      final input = Input.field(
+        Field.orDefault('mode', Schema.choice(Mode.values), Mode.stage),
+      );
+      expect(input.read(.of({})), Mode.stage);
+      expect(input.schema['properties'], {
+        'mode': {
+          'type': 'string',
+          'enum': ['list', 'stage'],
+          'default': 'stage',
+        },
+      });
+    });
+
+    test('is written item by item for a list', () {
+      final input = Input.field(
+        Field.orDefault('modes', Schema.list(Schema.choice(Mode.values)), [
+          Mode.list,
+        ]),
+      );
+      expect(input.read(.of({})), [Mode.list]);
+    });
+
+    test('is kept as made, though the list it came from changes', () {
+      final given = [1];
+      final input = Input.field(
+        Field.orDefault('n', Schema.list(Schema.integer(), maxItems: 1), given),
+      );
+      given.add(2);
+      expect(input.read(.of({})), [1]);
+    });
+
+    test('is refused when it is not the schema\'s type', () {
+      expect(
+        () => Field.orDefault<Object?>('n', Schema.integer(), 'five'),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            'is not an integer',
+          ),
+        ),
+      );
+    });
+  });
 }

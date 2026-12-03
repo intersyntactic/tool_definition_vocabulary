@@ -52,7 +52,7 @@ void main() {
         '"/v1.0/drives/b!xyz/items/01abc/children","cam-bot"]}';
 
     test('is read as a fetch that keeps the response as text', () {
-      final tool = OneActionTool.parse(.decode(stored))!;
+      final tool = OneActionTool.parse(.decode(stored), check: .none)!;
       final (:program, :input) = tool.proposedFor(.of({}));
       expect(program, fetch);
       expect(
@@ -65,7 +65,9 @@ void main() {
 
     test('is written back exactly as it was stored', () {
       expect(
-        jsonEncode(OneActionTool.parse(.decode(stored))!.toJson()),
+        jsonEncode(
+          OneActionTool.parse(.decode(stored), check: .none)!.toJson(),
+        ),
         stored,
       );
     });
@@ -86,14 +88,17 @@ void main() {
   test('a tool read back from the wire writes the same JSON', () {
     for (final tool in [listCaseFolder(), readDocumentPart()]) {
       final wire = tool.toJson();
-      final read = OneActionTool.parse(sent(wire));
+      final read = OneActionTool.parse(sent(wire), check: .none);
       expect(read, isNotNull);
       expect(jsonEncode(read!.toJson()), jsonEncode(wire));
     }
   });
 
   group('a call', () {
-    final tool = OneActionTool.parse(sent(readDocumentPart().toJson()))!;
+    final tool = OneActionTool.parse(
+      sent(readDocumentPart().toJson()),
+      check: .none,
+    )!;
 
     test('fills each reference from the call', () {
       final (:program, :input) = tool.proposedFor(
@@ -211,12 +216,70 @@ void main() {
     };
     test('an expression nested 64 deep is read', () {
       expect(
-        OneActionTool.parse(sent(withSteps(proposing(nested(64))))),
+        OneActionTool.parse(
+          sent(withSteps(proposing(nested(64)))),
+          check: .none,
+        ),
         isNotNull,
       );
     });
     for (final MapEntry(key: label, value: json) in refused.entries) {
-      test(label, () => expect(OneActionTool.parse(sent(json)), isNull));
+      test(
+        label,
+        () => expect(OneActionTool.parse(sent(json), check: .none), isNull),
+      );
     }
+  });
+
+  group('a check of the proposal', () {
+    const badStored =
+        '{"name":"list","description":"Lists the case folder.",'
+        '"input_schema":$schemaNone,'
+        '"steps":["propose","fetch","ftp://a.example","/v1/../admin",'
+        '"Cam-Bot"]}';
+    final seen = <(AirlockProgramName, String)>[];
+    // Accepts only an https origin, standing in for the airlock's reader.
+    final httpsOnly = ProposalCheck((program, input) {
+      seen.add((program, jsonEncode(input)));
+      return switch (input) {
+        {'origin': final String o} => o.startsWith('https://'),
+        _ => false,
+      };
+    });
+    setUp(seen.clear);
+
+    test('refuses a stored fetch the reader refuses', () {
+      expect(OneActionTool.parse(.decode(badStored), check: httpsOnly), isNull);
+      expect(seen, [
+        (
+          fetch,
+          '{"origin":"ftp://a.example","path":"/v1/../admin",'
+              '"signIn":"Cam-Bot","keep":"text"}',
+        ),
+      ]);
+    });
+
+    test('reads a tool the reader accepts', () {
+      expect(
+        OneActionTool.parse(sent(listCaseFolder().toJson()), check: httpsOnly),
+        isNotNull,
+      );
+      expect(seen, hasLength(1));
+    });
+
+    test('is not asked about a proposal that reads the call', () {
+      expect(
+        OneActionTool.parse(
+          sent(readDocumentPart().toJson()),
+          check: httpsOnly,
+        ),
+        isNotNull,
+      );
+      expect(seen, isEmpty);
+    });
+
+    test('none reads what the reader would refuse', () {
+      expect(OneActionTool.parse(.decode(badStored), check: .none), isNotNull);
+    });
   });
 }

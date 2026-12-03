@@ -90,8 +90,8 @@ final class OneActionTool {
       (program: program, input: programInput.filledFrom(input.read(call)));
 
   /// The tool [json] describes, as [toJson] writes it; null for any other
-  /// object.
-  static OneActionTool? parse(JsonObject json) {
+  /// object, or for one whose proposal [check] refuses.
+  static OneActionTool? parse(JsonObject json, {required ProposalCheck check}) {
     if (!json.keys.every(_keys.contains) || json.keys.length != _keys.length) {
       return null;
     }
@@ -122,7 +122,8 @@ final class OneActionTool {
       _ => null,
     };
     return parsed == null ||
-            _unfilled(parsed.programInput, parsed.input) != null
+            _unfilled(parsed.programInput, parsed.input) != null ||
+            !check._accepts(parsed.program, parsed.programInput)
         ? null
         : parsed;
   }
@@ -135,6 +136,35 @@ final class OneActionTool {
     'input_schema': input.schema,
     'steps': _steps,
   });
+}
+
+/// What [OneActionTool.parse] does with the proposal a tool's steps make:
+/// hand it to a reader of proposals, such as the airlock's, or [none].
+///
+/// Only a proposal that reads nothing from a call can be checked when the
+/// tool is read; one that reads the model's input is checked per call, by
+/// the airlock.
+final class ProposalCheck {
+  /// Checks with [accepts], which says whether [program] may be proposed
+  /// with [input], a program input as the airlock writes it in a proposal.
+  const ProposalCheck(
+    bool Function(AirlockProgramName program, Object? input) accepts,
+  ) : _check = accepts;
+
+  const ProposalCheck._none() : _check = null;
+
+  /// Reads a tool without checking its proposal, for a reader that checks
+  /// each tool itself.
+  static const none = ProposalCheck._none();
+
+  final bool Function(AirlockProgramName program, Object? input)? _check;
+
+  bool _accepts(AirlockProgramName program, Expression programInput) =>
+      switch (_check) {
+        null => true,
+        _ when programInput.inputFields.isNotEmpty => true,
+        final check => check(program, programInput.filledFrom(.empty)),
+      };
 }
 
 /// The program and expression [steps] propose, in either spelling; null for

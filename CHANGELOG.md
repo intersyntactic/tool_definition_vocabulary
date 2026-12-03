@@ -23,6 +23,12 @@
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
 - On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1.
+- `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader
+  of proposals, such as the airlock's, that refuses a tool whose proposal
+  reads nothing from a call and that the reader would refuse, so a bad tool
+  is refused where it is written. `ProposalCheck.none` reads without
+  checking, for a reader that checks each tool itself. A proposal that
+  reads the call is checked per call, by the airlock.
 - `Field.orDefault` no longer throws a `TypeError` when its type argument is
   wider than its schema's, as in `Field.orDefault<Object?>(…)`; a default
   that is not the schema's type is an `ArgumentError`. The default is kept

@@ -263,17 +263,22 @@ final class Field<T> {
           'name',
           'is an object, which has no JSON form for a default',
         ));
+    // The default is kept as the schema reads it back, not as passed, so a
+    // list the caller still holds cannot change it afterwards.
+    final Object? json;
+    final T read;
     try {
-      schema._read(write(value), name);
+      json = write(value, name);
+      read = schema._read(json, name);
     } on JsonFieldException catch (e) {
       throw ArgumentError.value(value, 'value', 'is not ${e.wanted}');
     }
     return Field._(
       name,
-      {...schema._json, 'description': ?description, 'default': write(value)},
+      {...schema._json, 'description': ?description, 'default': json},
       _Presence.defaulted,
       schema._read,
-      (_) => value,
+      (_) => read,
     );
   }
 
@@ -328,7 +333,16 @@ final class Field<T> {
 /// taking JSON Schema's own names for its constraints, which the reader
 /// checks as well.
 final class Schema<T> {
-  Schema._(this._json, this._wanted, this._read, this._write);
+  Schema._(
+    this._json,
+    this._wanted,
+    this._read,
+    Object? Function(T value, String at)? write,
+  ) : _write = write == null
+          ? null
+          : ((value, at) => value is T
+                ? write(value, at)
+                : throw JsonFieldException(at, _wanted));
 
   final Map<String, Object?> _json;
 
@@ -337,7 +351,9 @@ final class Schema<T> {
   final T Function(Object? value, String at) _read;
 
   /// The value as JSON, for a default; null for an object, which has none.
-  final Object? Function(T value)? _write;
+  /// It takes any value and refuses one that is not a [T], so a schema seen
+  /// as a `Schema<Object?>` can still be asked for it.
+  final Object? Function(Object? value, String at)? _write;
 
   /// A string, [minLength] to [maxLength] characters long.
   static Schema<String> string({int? minLength, int? maxLength}) {
@@ -354,7 +370,7 @@ final class Schema<T> {
         final String s when _within(s.runes.length, minLength, maxLength) => s,
         _ => throw JsonFieldException(at, wanted),
       },
-      (s) => s,
+      (s, _) => s,
     );
   }
 
@@ -368,7 +384,7 @@ final class Schema<T> {
         final n? when _within(n, minimum, maximum) => n,
         _ => throw JsonFieldException(at, wanted),
       },
-      (n) => n,
+      (n, _) => n,
     );
   }
 
@@ -382,7 +398,7 @@ final class Schema<T> {
         final num n when n.isFinite && _within(n, minimum, maximum) => n,
         _ => throw JsonFieldException(at, wanted),
       },
-      (n) => n,
+      (n, _) => n,
     );
   }
 
@@ -393,7 +409,7 @@ final class Schema<T> {
       final bool b => b,
       _ => throw JsonFieldException(at, 'true or false'),
     },
-    (b) => b,
+    (b, _) => b,
   );
 
   /// One of [values], sent as its [Enum.name].
@@ -402,17 +418,20 @@ final class Schema<T> {
 
   /// One of [values], sent as its [name].
   static Schema<T> _oneOf<T>(List<T> values, String Function(T) name) {
-    final wanted = 'one of ${values.map(name).join(', ')}';
+    // A copy, so the reader and the schema shown keep the same choices even
+    // if the caller's list changes.
+    final choices = List<T>.unmodifiable(values);
+    final wanted = 'one of ${choices.map(name).join(', ')}';
     return Schema._(
       {
         'type': 'string',
-        'enum': [for (final e in values) name(e)],
+        'enum': [for (final e in choices) name(e)],
       },
       wanted,
       (v, at) =>
-          values.where((e) => name(e) == v).firstOrNull ??
+          choices.where((e) => name(e) == v).firstOrNull ??
           (throw JsonFieldException(at, wanted)),
-      name,
+      (e, _) => name(e),
     );
   }
 
@@ -444,7 +463,9 @@ final class Schema<T> {
           ]),
         _ => throw JsonFieldException(at, wanted),
       },
-      write == null ? null : (l) => [for (final x in l) write(x)],
+      write == null
+          ? null
+          : (l, at) => [for (final (i, x) in l.indexed) write(x, '$at[$i]')],
     );
   }
 
@@ -536,7 +557,7 @@ final class Schema<T> {
     schema._json,
     schema._wanted,
     schema._read,
-    hasJsonForm ? (v) => v : null,
+    hasJsonForm ? (v, _) => v : null,
   );
 }
 

@@ -22,6 +22,7 @@
   refused by the airlock when it is proposed, not when the tool is read.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1.
 
 ## 0.8.0
 

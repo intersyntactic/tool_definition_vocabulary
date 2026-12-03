@@ -10,8 +10,8 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  checked_json: ^0.4.0
-  is_model_vocabulary: ^0.5.0
+  checked_json: ^0.5.0
+  is_model_vocabulary: ^0.5.1
 
 dev_dependencies:
   analyzer: ^14.7.0

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1. No change to
+  this package's API.
+
 ## 0.8.0
 
 - On is_model_vocabulary ^0.5.0. Breaking because `OfferedTool` and

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+
+- On is_web_address_vocabulary ^0.2.0. Its `Origin` keeps the host in the URL
+  Standard's form and refuses non-decimal ports, non-ASCII domains and a
+  domain with a trailing dot, so a stored fetch with such an origin is no
+  longer read. No change to this package's own API.
+
 ## 0.8.1
 
 - On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1. No change to

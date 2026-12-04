@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.8.2
+## 0.9.0
 
-- On is_web_address_vocabulary ^0.2.0. Its `Origin` keeps the host in the URL
+- On is_web_address_vocabulary ^0.2.0. Breaking because `Origin` is
+  re-exported from it. Its `Origin` keeps the host in the URL
   Standard's form and refuses non-decimal ports, non-ASCII domains and a
   domain with a trailing dot, so a stored fetch with such an origin is no
-  longer read. No change to this package's own API.
+  longer read.
 
 ## 0.8.1
 

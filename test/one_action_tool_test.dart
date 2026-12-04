@@ -42,37 +42,6 @@ void main() {
       '{"type":"object","properties":{},"required":[],'
       '"additionalProperties":false}';
 
-  group('a tool stored before steps held an expression', () {
-    // Today's spelling, as TrajectoryStarted keeps it in the logbook, where
-    // a restarted agent loop reads it back.
-    const stored =
-        '{"name":"list","description":"Lists the case folder.",'
-        '"input_schema":$schemaNone,'
-        '"steps":["propose","fetch","https://graph.microsoft.com",'
-        '"/v1.0/drives/b!xyz/items/01abc/children","cam-bot"]}';
-
-    test('is read as a fetch that keeps the response as text', () {
-      final tool = OneActionTool.parse(.decode(stored), check: .none)!;
-      final (:program, :input) = tool.proposedFor(.of({}));
-      expect(program, fetch);
-      expect(
-        jsonEncode(input),
-        '{"origin":"https://graph.microsoft.com",'
-        '"path":"/v1.0/drives/b!xyz/items/01abc/children",'
-        '"signIn":"cam-bot","keep":"text"}',
-      );
-    });
-
-    test('is written back exactly as it was stored', () {
-      expect(
-        jsonEncode(
-          OneActionTool.parse(.decode(stored), check: .none)!.toJson(),
-        ),
-        stored,
-      );
-    });
-  });
-
   test('steps are one propose of a program and its input expression', () {
     expect(
       jsonEncode(listCaseFolder().toJson()),
@@ -207,12 +176,6 @@ void main() {
         proposing(['record', 1, 'x']),
       ),
       'an expression nested past 64': withSteps(proposing(nested(65))),
-      'a stored fetch with no sign-in': withSteps([
-        'propose',
-        'fetch',
-        'https://graph.microsoft.com',
-        '/v1.0/x',
-      ]),
     };
     test('an expression nested 64 deep is read', () {
       expect(
@@ -235,8 +198,8 @@ void main() {
     const badStored =
         '{"name":"list","description":"Lists the case folder.",'
         '"input_schema":$schemaNone,'
-        '"steps":["propose","fetch","ftp://a.example","/v1/../admin",'
-        '"Cam-Bot"]}';
+        '"steps":["propose","fetch",["record","origin","ftp://a.example",'
+        '"path","/v1/../admin","signIn","Cam-Bot","keep","text"]]}';
     final seen = <(AirlockProgramName, String)>[];
     // Accepts only an https origin, standing in for the airlock's reader.
     final httpsOnly = ProposalCheck((program, input) {

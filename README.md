@@ -70,9 +70,7 @@ so the rules the model is told are the rules it is held to.
   the program's own reader and refuses it there. `proposedFor(call)` reads
   a call through the tool's `Input` and gives the program and its input
   with every `["input", <field>]` filled in; each such field is one every
-  read gives a value for. A tool stored before steps held an expression,
-  `["propose", "fetch", <origin>, <path>, <sign-in>]`, is read as a fetch
-  keeping the response as text, and written back as it was stored. Unlike
+  read gives a value for. Unlike
   `ToolSpec`, it carries no Dart function, output or `concurrent` flag:
   the airlock decides every effect.
 - `Expression`: the part of TEL, the tool expression language, that a

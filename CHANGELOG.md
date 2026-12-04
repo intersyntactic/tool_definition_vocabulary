@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0
+## 0.10.0
 
 - A `OneActionTool`'s steps are one proposal in the airlock's own format:
   `["propose", <program>, <expression>]`. `program` is an `AirlockProgramName`
@@ -34,6 +34,19 @@
   that is not the schema's type is an `ArgumentError`. The default is kept
   as the schema reads it back, and `Schema.choice` copies its values, so a
   list the caller changes afterwards changes neither.
+
+## 0.9.0
+
+- On is_web_address_vocabulary ^0.2.0. Breaking because `Origin` is
+  re-exported from it. Its `Origin` keeps the host in the URL
+  Standard's form and refuses non-decimal ports, non-ASCII domains and a
+  domain with a trailing dot, so a stored fetch with such an origin is no
+  longer read.
+
+## 0.8.1
+
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1. No change to
+  this package's API.
 
 ## 0.8.0
 

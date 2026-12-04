@@ -19,11 +19,6 @@ import 'expression.dart';
 /// The model's input reaches the action only through the expression's
 /// `["input", <field>]` references, and each one names a field every read
 /// of [input] gives a value for, so no call leaves one unfilled.
-///
-/// A tool written before steps held an expression,
-/// `["propose", "fetch", <origin>, <path>, <sign-in>]`, is read as the fetch
-/// it always was, keeping the response as text. It is written back exactly
-/// as it was read.
 final class OneActionTool {
   OneActionTool._(
     this.name,
@@ -31,7 +26,6 @@ final class OneActionTool {
     this.input,
     this.program,
     this.programInput,
-    this._steps,
   );
 
   final ToolName name;
@@ -46,9 +40,6 @@ final class OneActionTool {
 
   /// What builds the program's input from a call.
   final Expression programInput;
-
-  /// `steps` as this tool was read or made.
-  final Object? _steps;
 
   /// The tool made in Dart, from the [input] its module built. An
   /// [ArgumentError] when [programInput] reads a field that some read of
@@ -69,11 +60,7 @@ final class OneActionTool {
         'reads a field that is neither required nor given a default',
       );
     }
-    return OneActionTool._(name, description, read, program, programInput, [
-      _propose,
-      program.value,
-      programInput.toJson(),
-    ]);
+    return OneActionTool._(name, description, read, program, programInput);
   }
 
   /// What the model is shown of this tool.
@@ -95,12 +82,11 @@ final class OneActionTool {
     if (!json.keys.every(_keys.contains) || json.keys.length != _keys.length) {
       return null;
     }
-    final steps = json.raw('steps');
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
       JsonObject.parse(json.raw('input_schema')),
-      _proposal(steps),
+      _proposal(json.raw('steps')),
     )) {
       (
         final name?,
@@ -115,7 +101,6 @@ final class OneActionTool {
             input,
             program,
             programInput,
-            steps,
           ),
           null => null,
         },
@@ -134,7 +119,7 @@ final class OneActionTool {
     'name': name.value,
     'description': description,
     'input_schema': input.schema,
-    'steps': _steps,
+    'steps': [_propose, program.value, programInput.toJson()],
   });
 }
 
@@ -167,8 +152,7 @@ final class ProposalCheck {
       };
 }
 
-/// The program and expression [steps] propose, in either spelling; null for
-/// anything else.
+/// The program and expression [steps] propose; null for anything else.
 (AirlockProgramName, Expression)? _proposal(Object? steps) => switch (steps) {
   [_propose, final String program, final expression] => switch ((
     AirlockProgramName.parse(program),
@@ -177,22 +161,6 @@ final class ProposalCheck {
     (final program?, final expression?) => (program, expression),
     _ => null,
   },
-  [
-    _propose,
-    _fetch,
-    final String origin,
-    final String path,
-    final String signIn,
-  ] =>
-    switch (Expression.quoting({
-      'origin': origin,
-      'path': path,
-      'signIn': signIn,
-      'keep': 'text',
-    })) {
-      final expression? => (const AirlockProgramName._(_fetch), expression),
-      null => null,
-    },
   _ => null,
 };
 
@@ -240,6 +208,3 @@ final class AirlockProgramName {
 
 /// The form `steps` is written in.
 const _propose = 'propose';
-
-/// The one program the spelling before expressions could propose.
-const _fetch = 'fetch';

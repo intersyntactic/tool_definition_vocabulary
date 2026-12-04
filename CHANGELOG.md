@@ -16,10 +16,10 @@
   fields.
 - `Expression` is TEL's literals, `input`, `record` and `list`, bounded as TEL
   bounds them.
-- A fetch stored as `["propose", "fetch", <origin>, <path>, <sign-in>]` is
-  still read, as a fetch keeping the response as text, and written back
-  exactly as stored. A malformed origin, path or sign-in in one is now
-  refused by the airlock when it is proposed, not when the tool is read.
+- Breaking: the old steps spelling,
+  `["propose", "fetch", <origin>, <path>, <sign-in>]`, is no longer read.
+  A log is only read by a system at the versions that wrote it, so no
+  reader meets the old spelling.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
 - On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1.

@@ -33,11 +33,6 @@ sealed class Expression {
   /// value past one of the bounds above.
   static Expression? parse(Object? json) => _parse(json, 1);
 
-  /// [json] as an expression with no references: an object becomes a
-  /// `record` and an array a `list`. Null when [json] holds a value no
-  /// expression can, such as null or a fraction.
-  static Expression? quoting(Object? json) => _quote(json, 1);
-
   /// A literal string. An [ArgumentError] past [maxTextBytes].
   factory Expression.text(String value) =>
       TextExpression._check(value) ??
@@ -130,31 +125,6 @@ Expression? _list(List<Object?> rest, int depth) {
     items.add(expression);
   }
   return ListExpression._check(items);
-}
-
-Expression? _quote(Object? json, int depth) {
-  if (depth > Expression.maxDepth) return null;
-  switch (json) {
-    case String() || int() || bool():
-      return _parse(json, depth);
-    case final List<Object?> l:
-      final items = <Expression>[];
-      for (final item in l) {
-        final expression = _quote(item, depth + 1);
-        if (expression == null) return null;
-        items.add(expression);
-      }
-      return ListExpression._check(items);
-  }
-  final object = JsonObject.parse(json);
-  if (object == null) return null;
-  final entries = <(String, Expression)>[];
-  for (final key in object.keys) {
-    final expression = _quote(object.raw(key), depth + 1);
-    if (expression == null) return null;
-    entries.add((key, expression));
-  }
-  return RecordExpression._check(entries);
 }
 
 /// A literal string.

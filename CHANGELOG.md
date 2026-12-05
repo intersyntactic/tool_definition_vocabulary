@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0
+## 0.11.0
 
 - A `OneActionTool`'s steps are one proposal in the airlock's own format:
   `["propose", <program>, <expression>]`. `program` is an `AirlockProgramName`
@@ -22,7 +22,7 @@
   reader meets the old spelling.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
-- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1.
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.6.0.
 - `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader
   of proposals, such as the airlock's, that refuses a tool whose proposal
   reads nothing from a call and that the reader would refuse, so a bad tool
@@ -34,6 +34,12 @@
   that is not the schema's type is an `ArgumentError`. The default is kept
   as the schema reads it back, and `Schema.choice` copies its values, so a
   list the caller changes afterwards changes neither.
+
+## 0.10.0
+
+- On is_model_vocabulary ^0.6.0, which is on is_outcome_vocabulary ^0.2.0.
+  Breaking because `OfferedTool` and `ToolName` are re-exported from it.
+  No change to this package's own code.
 
 ## 0.9.0
 

@@ -46,7 +46,7 @@ void main() {
     expect(
       jsonEncode(listCaseFolder().toJson()),
       '{"name":"list","description":"Lists the case folder.",'
-      '"input_schema":$schemaNone,'
+      '"inputSchema":$schemaNone,'
       '"steps":["propose","fetch",["record",'
       '"origin","https://graph.microsoft.com",'
       '"path","/v1.0/drives/b!xyz/items/01abc/children",'
@@ -143,13 +143,17 @@ void main() {
     Object? nested(int depth) => depth == 0 ? 'x' : ['list', nested(depth - 1)];
     final refused = <String, Map<String, Object?>>{
       'bound, which stage 1 dropped': {...good, 'bound': <String, Object?>{}},
-      'an output schema': {...good, 'output_schema': <String, Object?>{}},
+      'an output schema': {...good, 'outputSchema': <String, Object?>{}},
       'no steps': {...good}..remove('steps'),
       'an empty name': {...good, 'name': ''},
       'a name with a dot': {...good, 'name': 'web.fetch'},
       'an input schema an Input never writes': {
         ...good,
-        'input_schema': {'type': 'object'},
+        'inputSchema': {'type': 'object'},
+      },
+      'the Messages API spelling input_schema': {
+        ...{...good}..remove('inputSchema'),
+        'input_schema': good['inputSchema'],
       },
       'steps that are not a propose': withSteps(['fail', 'fetch', 'x']),
       'a program name with capitals': withSteps(['propose', 'Fetch', 'x']),
@@ -197,7 +201,7 @@ void main() {
   group('a check of the proposal', () {
     const badStored =
         '{"name":"list","description":"Lists the case folder.",'
-        '"input_schema":$schemaNone,'
+        '"inputSchema":$schemaNone,'
         '"steps":["propose","fetch",["record","origin","ftp://a.example",'
         '"path","/v1/../admin","signIn","Cam-Bot","keep","text"]]}';
     final seen = <(AirlockProgramName, String)>[];

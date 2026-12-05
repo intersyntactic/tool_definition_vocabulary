@@ -73,12 +73,8 @@ class ToolSpec<I, O> {
     inputSchema: inputSchema,
   );
 
-  /// The definition in the Messages API's tool shape.
-  JsonObject toJson() => .of({
-    'name': name.value,
-    'description': description,
-    'input_schema': inputSchema,
-  });
+  /// The definition as [OfferedTool] writes it.
+  JsonObject toJson() => offered.toJson();
 
   /// UTF-8 bytes this definition contributes to a request.
   int get wireBytes => utf8.encode(jsonEncode(toJson())).length;

@@ -9,7 +9,7 @@ import 'expression.dart';
 /// input from each call.
 ///
 /// On the wire it is one JSON object, `name`, `description`,
-/// `input_schema` and `steps`, where `steps` is
+/// `inputSchema` and `steps`, where `steps` is
 /// `["propose", <program>, <expression>]`. The program is named as the
 /// airlock names it, and the expression builds the program's input as the
 /// airlock writes that program's input in a proposal. So this package
@@ -85,7 +85,7 @@ final class OneActionTool {
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
-      JsonObject.parse(json.raw('input_schema')),
+      JsonObject.parse(json.raw('inputSchema')),
       _proposal(json.raw('steps')),
     )) {
       (
@@ -113,12 +113,12 @@ final class OneActionTool {
         : parsed;
   }
 
-  static const _keys = {'name', 'description', 'input_schema', 'steps'};
+  static const _keys = {'name', 'description', 'inputSchema', 'steps'};
 
   JsonObject toJson() => .of({
     'name': name.value,
     'description': description,
-    'input_schema': input.schema,
+    'inputSchema': input.schema,
     'steps': [_propose, program.value, programInput.toJson()],
   });
 }

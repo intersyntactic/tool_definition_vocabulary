@@ -2,6 +2,11 @@
 
 ## 0.11.0
 
+- Breaking: a tool's JSON Schema is written and read under `inputSchema`, the
+  spelling every other intersyntactic vocabulary uses, not the Messages API's
+  `input_schema`. `ToolSpec.toJson()` is `OfferedTool`'s JSON, and
+  `OneActionTool` reads and writes `inputSchema`. A driver for a provider
+  translates to that provider's spelling.
 - A `OneActionTool`'s steps are one proposal in the airlock's own format:
   `["propose", <program>, <expression>]`. `program` is an `AirlockProgramName`
   and `programInput` an `Expression` that builds that program's input as the

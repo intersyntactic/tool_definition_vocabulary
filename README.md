@@ -41,8 +41,8 @@ so the rules the model is told are the rules it is held to.
   `ToolName.parse` for one read back), and what the model is shown of a
   tool. Both `ToolSpec` and `OneActionTool` give theirs as `offered`.
 - `ToolSpec<I, O>`: a tool's name, description and `input`, and the types of
-  what a call takes, `I`, and returns, `O`. `toJson()` is the definition in
-  the Messages API's tool shape, and `wireBytes` its size in a request.
+  what a call takes, `I`, and returns, `O`. `toJson()` is the definition as
+  `OfferedTool` writes it, and `wireBytes` its size in a request.
   `concurrent` says whether the tool's calls may be carried out beside
   other calls; it is never sent.
 - `Input<I>`: the object a tool takes, described once. `schema` is its JSON
@@ -61,7 +61,7 @@ so the rules the model is told are the rules it is held to.
   default in place of an absent field, nothing for an absent optional one.
   A schema an `Input` does not write gives null, never a best guess.
 - `OneActionTool`: a tool sent as data whose steps are one proposed action.
-  On the wire it is `name`, `description`, `input_schema` and `steps`, one
+  On the wire it is `name`, `description`, `inputSchema` and `steps`, one
   JSON spelling per tool, where `steps` is
   `["propose", <program>, <expression>]`. The program is an
   `AirlockProgramName`, named as the airlock names it, and the expression

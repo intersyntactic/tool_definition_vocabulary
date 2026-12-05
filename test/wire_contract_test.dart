@@ -18,7 +18,7 @@ void main() {
     );
     const wire =
         '{"name":"file_read","description":"Read a file.",'
-        '"input_schema":{"type":"object","properties":'
+        '"inputSchema":{"type":"object","properties":'
         '{"path":{"type":"string","minLength":1,"description":"From the root."}},'
         '"required":["path"],"additionalProperties":false}}';
     expect(jsonEncode(spec.toJson()), wire);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- On is_model_vocabulary ^0.6.0, which is on is_outcome_vocabulary ^0.2.0.
+  Breaking because `OfferedTool` and `ToolName` are re-exported from it.
+  No change to this package's own code.
+
 ## 0.9.0
 
 - On is_web_address_vocabulary ^0.2.0. Breaking because `Origin` is

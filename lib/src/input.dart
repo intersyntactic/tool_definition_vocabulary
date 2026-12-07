@@ -54,20 +54,20 @@ final class Input<I> {
   /// [input] as an [I]. A [JsonFieldException] naming the first field that
   /// is missing, of the wrong kind, outside its constraints, or not one of
   /// this input's fields.
-  I read(JsonObject input) => _readAt(input, '');
+  I read(JsonObject input) => _readAt(input, input.path);
 
-  I _readAt(JsonObject json, String at) {
+  I _readAt(JsonObject json, FieldPath at) {
     for (final k in json.keys) {
       if (!_fields.any((f) => f.name == k)) {
-        throw JsonFieldException(
-          _path(at, k),
+        throw JsonFieldException.at(
+          at.named(k),
           _fields.isEmpty
               ? 'a field here, which takes none'
               : 'one of ${_fields.map((f) => f.name).join(', ')}',
         );
       }
     }
-    return _make(<T>(Field<T> f) => f._readIn(json, _path(at, f.name)));
+    return _make(<T>(Field<T> f) => f._readIn(json, at.named(f.name)));
   }
 
   /// The input [schema] describes, if it is one an [Input] writes; null for
@@ -226,7 +226,7 @@ final class Field<T> {
     : _property = {...schema._json, 'description': ?description},
       _presence = _Presence.required,
       _readPresent = schema._read,
-      _readAbsent = ((at) => throw JsonFieldException(at, schema._wanted));
+      _readAbsent = ((at) => throw JsonFieldException.at(at, schema._wanted));
 
   Field._(
     this.name,
@@ -270,8 +270,8 @@ final class Field<T> {
     final Object? json;
     final T read;
     try {
-      json = write(value, name);
-      read = schema._read(json, name);
+      json = write(value, _fieldNamed(name));
+      read = schema._read(json, _fieldNamed(name));
     } on JsonFieldException catch (e) {
       throw ArgumentError.value(value, 'value', 'is not ${e.wanted}');
     }
@@ -287,10 +287,10 @@ final class Field<T> {
   final String name;
   final Map<String, Object?> _property;
   final _Presence _presence;
-  final T Function(Object? value, String at) _readPresent;
-  final T Function(String at) _readAbsent;
+  final T Function(Object? value, FieldPath at) _readPresent;
+  final T Function(FieldPath at) _readAbsent;
 
-  T _readIn(JsonObject json, String at) => switch (json.raw(name)) {
+  T _readIn(JsonObject json, FieldPath at) => switch (json.raw(name)) {
     null => _readAbsent(at),
     final value => _readPresent(value, at),
   };
@@ -320,7 +320,7 @@ final class Field<T> {
     if (required || schema._write == null) return null;
     final Object? value;
     try {
-      value = schema._read(json.raw('default'), name);
+      value = schema._read(json.raw('default'), _fieldNamed(name));
     } on JsonFieldException {
       return null;
     }
@@ -339,23 +339,23 @@ final class Schema<T> {
     this._json,
     this._wanted,
     this._read,
-    Object? Function(T value, String at)? write,
+    Object? Function(T value, FieldPath at)? write,
   ) : _write = write == null
           ? null
           : ((value, at) => value is T
                 ? write(value, at)
-                : throw JsonFieldException(at, _wanted));
+                : throw JsonFieldException.at(at, _wanted));
 
   final Map<String, Object?> _json;
 
   /// What a value must be, as a phrase: `an integer from 1`.
   final String _wanted;
-  final T Function(Object? value, String at) _read;
+  final T Function(Object? value, FieldPath at) _read;
 
   /// The value as JSON, for a default; null for an object, which has none.
   /// It takes any value and refuses one that is not a [T], so a schema seen
   /// as a `Schema<Object?>` can still be asked for it.
-  final Object? Function(Object? value, String at)? _write;
+  final Object? Function(Object? value, FieldPath at)? _write;
 
   /// A string, [minLength] to [maxLength] characters long. An [ArgumentError]
   /// for a negative bound, which JSON Schema has no meaning for.
@@ -374,7 +374,7 @@ final class Schema<T> {
       wanted,
       (v, at) => switch (v) {
         final String s when _within(s.runes.length, minLength, maxLength) => s,
-        _ => throw JsonFieldException(at, wanted),
+        _ => throw JsonFieldException.at(at, wanted),
       },
       (s, _) => s,
     );
@@ -396,7 +396,7 @@ final class Schema<T> {
             when _within(n, -WholeNumber.max, WholeNumber.max) &&
                 _within(n, minimum, maximum) =>
           n,
-        _ => throw JsonFieldException(at, wanted),
+        _ => throw JsonFieldException.at(at, wanted),
       },
       (n, _) => n,
     );
@@ -407,7 +407,7 @@ final class Schema<T> {
     'true or false',
     (v, at) => switch (v) {
       final bool b => b,
-      _ => throw JsonFieldException(at, 'true or false'),
+      _ => throw JsonFieldException.at(at, 'true or false'),
     },
     (b, _) => b,
   );
@@ -431,7 +431,7 @@ final class Schema<T> {
       wanted,
       (v, at) =>
           choices.where((e) => name(e) == v).firstOrNull ??
-          (throw JsonFieldException(at, wanted)),
+          (throw JsonFieldException.at(at, wanted)),
       (e, _) => name(e),
     );
   }
@@ -463,13 +463,15 @@ final class Schema<T> {
       (v, at) => switch (v) {
         final List<Object?> l when _within(l.length, minItems, maxItems) =>
           List.unmodifiable([
-            for (final (i, x) in l.indexed) items._read(x, '$at[$i]'),
+            for (final (i, x) in l.indexed) items._read(x, at.element(i)),
           ]),
-        _ => throw JsonFieldException(at, wanted),
+        _ => throw JsonFieldException.at(at, wanted),
       },
       write == null
           ? null
-          : (l, at) => [for (final (i, x) in l.indexed) write(x, '$at[$i]')],
+          : (l, at) => [
+              for (final (i, x) in l.indexed) write(x, at.element(i)),
+            ],
     );
   }
 
@@ -478,7 +480,7 @@ final class Schema<T> {
     fields._schema(),
     'an object',
     (v, at) => fields._readAt(
-      JsonObject.parse(v) ?? (throw JsonFieldException(at, 'an object')),
+      JsonObject.parse(v) ?? (throw JsonFieldException.at(at, 'an object')),
       at,
     ),
     null,
@@ -600,7 +602,9 @@ enum _JsonType {
 /// Whether [json] has no key outside [keys].
 bool _only(JsonObject json, Set<String> keys) => json.keys.every(keys.contains);
 
-String _path(String at, String name) => at.isEmpty ? name : '$at.$name';
+/// Where a field named [name] is, for refusing a value made in Dart rather
+/// than read: a default, which has no object of its own to start from.
+FieldPath _fieldNamed(String name) => JsonObject.of(const {}).path.named(name);
 
 /// Refuses a length or item count that is negative, or past [WholeNumber.max]
 /// where the schema written could not be read back.

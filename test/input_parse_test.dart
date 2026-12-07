@@ -12,7 +12,7 @@ Object? outcome<I>(Input<I> input, JsonObject json) {
     input.read(json);
     return 'ok';
   } on JsonFieldException catch (e) {
-    return (e.field, e.wanted);
+    return ('${e.path}', e.wanted);
   }
 }
 

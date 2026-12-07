@@ -42,6 +42,9 @@
   reader meets the old spelling.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
+- On checked_json ^0.6.0. A refusal names its field with checked_json's
+  `FieldPath`, from the object read, so `JsonFieldException.path` replaces
+  `field`.
 - On checked_json ^0.5.0, is_model_vocabulary ^0.6.0 and
   is_tool_expression_vocabulary ^0.1.0.
 - `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader

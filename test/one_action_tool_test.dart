@@ -149,7 +149,11 @@ void main() {
       expect(
         () => tool.argumentsFor(sent({'document': 'toolu_01'})),
         throwsA(
-          isA<JsonFieldException>().having((e) => e.field, 'field', 'handle'),
+          isA<JsonFieldException>().having(
+            (e) => '${e.path}',
+            'path',
+            'handle',
+          ),
         ),
       );
       expect(

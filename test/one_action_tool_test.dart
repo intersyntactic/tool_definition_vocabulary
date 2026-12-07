@@ -1,18 +1,26 @@
 import 'dart:convert';
 
-import 'package:test/test.dart';
 import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart';
+import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart';
+import 'package:test/test.dart';
 
 /// [json] as it arrives over the wire.
 JsonObject sent(Object? json) => .decode(jsonEncode(json));
 
+Expression text(String s) => Literal(Text(s));
+Expression parameter(String name) =>
+    ParameterReference(parameter: ParameterName.of(name));
+Expression record(Map<String, Expression> entries) => RecordOf(
+  entries: {for (final e in entries.entries) RecordKey.of(e.key): e.value},
+);
+
 void main() {
   final fetch = AirlockProgramName.parse('fetch')!;
-  final listing = Expression.record({
-    'origin': Expression.text('https://graph.microsoft.com'),
-    'path': Expression.text('/v1.0/drives/b!xyz/items/01abc/children'),
-    'signIn': Expression.text('cam-bot'),
-    'keep': Expression.text('text'),
+  final listing = record({
+    'origin': text('https://graph.microsoft.com'),
+    'path': text('/v1.0/drives/b!xyz/items/01abc/children'),
+    'signIn': text('cam-bot'),
+    'keep': text('text'),
   });
   OneActionTool listCaseFolder() => .of(
     name: ToolName.of('list'),
@@ -32,96 +40,204 @@ void main() {
     description: 'Reads one part of a fetched Word document.',
     input: readPart,
     program: AirlockProgramName.parse('read-document-part')!,
-    programInput: Expression.record({
-      'document': Expression.input('document'),
-      'part': Expression.input('handle'),
+    programInput: record({
+      'document': parameter('document'),
+      'part': Lower(text: parameter('handle')),
     }),
+  );
+
+  OneActionTool withInput(Input<Object?> input, Expression programInput) => .of(
+    name: ToolName.of('t'),
+    description: 'd',
+    input: input,
+    program: fetch,
+    programInput: programInput,
   );
 
   const schemaNone =
       '{"type":"object","properties":{},"required":[],'
       '"additionalProperties":false}';
 
-  test('steps are one propose of a program and its input expression', () {
+  test("steps are one propose of a program and TEL's expression", () {
     expect(
       jsonEncode(listCaseFolder().toJson()),
       '{"name":"list","description":"Lists the case folder.",'
       '"inputSchema":$schemaNone,'
-      '"steps":["propose","fetch",["record",'
-      '"origin","https://graph.microsoft.com",'
-      '"path","/v1.0/drives/b!xyz/items/01abc/children",'
-      '"signIn","cam-bot","keep","text"]]}',
+      '"steps":["propose","fetch",{"recordOf":{"entries":{'
+      '"origin":"https://graph.microsoft.com",'
+      '"path":"/v1.0/drives/b!xyz/items/01abc/children",'
+      '"signIn":"cam-bot","keep":"text"}}}]}',
     );
   });
 
-  test('a tool read back from the wire writes the same JSON', () {
+  test('a tool read back from the wire is the same tool', () {
     for (final tool in [listCaseFolder(), readDocumentPart()]) {
       final wire = tool.toJson();
       final read = OneActionTool.parse(sent(wire), check: .none);
       expect(read, isNotNull);
-      expect(jsonEncode(read!.toJson()), jsonEncode(wire));
+      expect(read!.programInput, tool.programInput);
+      expect(jsonEncode(read.toJson()), jsonEncode(wire));
     }
   });
 
-  group('a call', () {
+  group("a call's arguments", () {
     final tool = OneActionTool.parse(
       sent(readDocumentPart().toJson()),
       check: .none,
     )!;
 
-    test('fills each reference from the call', () {
-      final (:program, :input) = tool.proposedFor(
-        sent({'document': 'toolu_01', 'handle': 'c3'}),
+    test('are its fields as TEL values, under their names', () {
+      expect(
+        tool.argumentsFor(sent({'document': 'toolu_01', 'handle': 'C3'})),
+        {
+          ParameterName.of('document'): const Text('toolu_01'),
+          ParameterName.of('handle'): const Text('C3'),
+        },
       );
-      expect(program.value, 'read-document-part');
-      expect(jsonEncode(input), '{"document":"toolu_01","part":"c3"}');
     });
 
-    test('the input refuses is refused, naming the field', () {
+    test('include a default the call left out', () {
+      final withDefault = withInput(
+        Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
+        parameter('n'),
+      );
+      expect(withDefault.argumentsFor(.of({})), {
+        ParameterName.of('n'): WholeNumber.of(5),
+      });
+    });
+
+    test('hold a nested object as a record and a list as a list', () {
+      final nested = withInput(
+        Input.fields2(
+          Field(
+            'at',
+            Schema.object(Input.field(Field('line', Schema.integer()))),
+          ),
+          Field('tags', Schema.list(Schema.string())),
+          (a, b) => (a, b),
+        ),
+        parameter('at'),
+      );
       expect(
-        () => tool.proposedFor(sent({'document': 'toolu_01'})),
+        nested.argumentsFor(
+          sent({
+            'at': {'line': 3},
+            'tags': ['a'],
+          }),
+        ),
+        {
+          ParameterName.of('at'): RecordValue({
+            RecordKey.of('line'): WholeNumber.of(3),
+          }),
+          ParameterName.of('tags'): ListValue([const Text('a')]),
+        },
+      );
+    });
+
+    test('hold a list of any length, as TEL values have no cap', () {
+      final tags = withInput(
+        Input.field(Field('tags', Schema.list(Schema.string()))),
+        parameter('tags'),
+      );
+      final many = [for (var i = 0; i < 101; i++) '$i'];
+      expect(tags.argumentsFor(sent({'tags': many})), {
+        ParameterName.of('tags'): ListValue([for (final s in many) Text(s)]),
+      });
+    });
+
+    test('are refused when the input refuses the call, naming the field', () {
+      expect(
+        () => tool.argumentsFor(sent({'document': 'toolu_01'})),
         throwsA(
           isA<JsonFieldException>().having((e) => e.field, 'field', 'handle'),
         ),
       );
       expect(
-        () => tool.proposedFor(sent({'document': 'toolu_01', 'handle': 3})),
+        () => tool.argumentsFor(sent({'document': 'toolu_01', 'handle': 3})),
         throwsA(isA<JsonFieldException>()),
       );
     });
+  });
 
-    test('a field with a default fills with the default', () {
-      final withDefault = OneActionTool.of(
-        name: ToolName.of('t'),
-        description: 'd',
-        input: Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
-        program: fetch,
-        programInput: Expression.list([
-          Expression.input('n'),
-          Expression.boolean(true),
-        ]),
+  group('a reference to a field some call leaves out is refused in Dart', () {
+    final optional = Input.field(Field.optional('n', Schema.string()));
+    test('at the top', () {
+      expect(() => withInput(optional, parameter('n')), throwsArgumentError);
+    });
+    test('inside an operation', () {
+      expect(
+        () => withInput(
+          optional,
+          EndsWith(
+            text: text('a'),
+            suffix: Lower(text: parameter('n')),
+          ),
+        ),
+        throwsArgumentError,
       );
-      expect(jsonEncode(withDefault.proposedFor(.of({})).input), '[5,true]');
+    });
+    test('inside a list or a record', () {
+      expect(
+        () => withInput(optional, ListOf(items: [text('a'), parameter('n')])),
+        throwsArgumentError,
+      );
+      expect(
+        () => withInput(optional, record({'k': parameter('n')})),
+        throwsArgumentError,
+      );
+    });
+    test('but not when the field has a default', () {
+      expect(
+        withInput(
+          Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
+          ListOf(items: [parameter('n')]),
+        ).programInput,
+        isA<ListOf>(),
+      );
     });
   });
 
-  test('a reference to an optional field is refused in Dart', () {
-    expect(
-      () => OneActionTool.of(
-        name: ToolName.of('t'),
-        description: 'd',
-        input: Input.field(Field.optional('n', Schema.string())),
-        program: fetch,
-        programInput: Expression.input('n'),
-      ),
-      throwsArgumentError,
-    );
-  });
-
-  test('a whole number past 2^53 - 1 is no expression', () {
-    expect(Expression.parse(9007199254740991), isNotNull);
-    expect(Expression.parse(9007199254740992), isNull);
-    expect(Expression.parse(-9007199254740992), isNull);
+  group('a field name TEL cannot hold is refused', () {
+    final long31 = 'a' * 31;
+    final long65 = 'b' * 65;
+    test('over 30 code points at the top', () {
+      expect(
+        () => withInput(Input.field(Field(long31, Schema.string())), text('x')),
+        throwsArgumentError,
+      );
+      expect(
+        withInput(
+          Input.field(Field('a' * 30, Schema.string())),
+          text('x'),
+        ).input.schema,
+        isNotNull,
+      );
+    });
+    test('over ${RecordKey.maxLength} code points inside an object', () {
+      Input<Object?> nested(String name) => Input.field(
+        Field('at', Schema.object(Input.field(Field(name, Schema.integer())))),
+      );
+      expect(() => withInput(nested(long65), text('x')), throwsArgumentError);
+      expect(withInput(nested('b' * 64), text('x')).input, isNotNull);
+    });
+    test('and read back from the wire as no tool', () {
+      final good = listCaseFolder().toJson().asUncheckedMap();
+      final schema = {
+        'type': 'object',
+        'properties': {
+          long31: {'type': 'string'},
+        },
+        'required': <String>[],
+        'additionalProperties': false,
+      };
+      expect(
+        OneActionTool.parse(
+          sent({...good, 'inputSchema': schema}),
+          check: .none,
+        ),
+        isNull,
+      );
+    });
   });
 
   test('what the model is offered is the name, description and schema', () {
@@ -140,7 +256,9 @@ void main() {
       'fetch',
       expression,
     ];
-    Object? nested(int depth) => depth == 0 ? 'x' : ['list', nested(depth - 1)];
+    Map<String, Object?> ref(String name) => {
+      'parameterReference': {'parameter': name},
+    };
     final refused = <String, Map<String, Object?>>{
       'bound, which stage 1 dropped': {...good, 'bound': <String, Object?>{}},
       'an output schema': {...good, 'outputSchema': <String, Object?>{}},
@@ -160,36 +278,26 @@ void main() {
       'a program name with a space': withSteps(['propose', 'read file', 'x']),
       'a propose of two expressions': withSteps(['propose', 'fetch', 'x', 'y']),
       'a reference to a field the input lacks': withSteps(
-        proposing(['input', 'path']),
+        proposing(ref('path')),
       ),
-      'an empty reference': withSteps(proposing(['input', ''])),
-      'an array that is no form': withSteps(proposing(['a', 'b'])),
-      'an object, which is written as a record': withSteps(
-        proposing({'a': 'b'}),
+      'an empty reference': withSteps(proposing(ref(''))),
+      'an object that is no operation': withSteps(proposing({'a': 'b'})),
+      'the array forms TEL replaced': withSteps(
+        proposing(['record', 'a', 'x']),
       ),
       'a null': withSteps(proposing(null)),
       'a fraction': withSteps(proposing(1.5)),
-      'a record with a key and no expression': withSteps(
-        proposing(['record', 'a']),
+      'a record with no entries key': withSteps(
+        proposing({'recordOf': <String, Object?>{}}),
       ),
-      'a record with a key written twice': withSteps(
-        proposing(['record', 'a', 'x', 'a', 'y']),
+      'a record with an empty key': withSteps(
+        proposing({
+          'recordOf': {
+            'entries': {'': 'x'},
+          },
+        }),
       ),
-      'a record with an empty key': withSteps(proposing(['record', '', 'x'])),
-      'a record with a key that is not a string': withSteps(
-        proposing(['record', 1, 'x']),
-      ),
-      'an expression nested past 64': withSteps(proposing(nested(65))),
     };
-    test('an expression nested 64 deep is read', () {
-      expect(
-        OneActionTool.parse(
-          sent(withSteps(proposing(nested(64)))),
-          check: .none,
-        ),
-        isNotNull,
-      );
-    });
     for (final MapEntry(key: label, value: json) in refused.entries) {
       test(
         label,
@@ -202,14 +310,19 @@ void main() {
     const badStored =
         '{"name":"list","description":"Lists the case folder.",'
         '"inputSchema":$schemaNone,'
-        '"steps":["propose","fetch",["record","origin","ftp://a.example",'
-        '"path","/v1/../admin","signIn","Cam-Bot","keep","text"]]}';
-    final seen = <(AirlockProgramName, String)>[];
-    // Accepts only an https origin, standing in for the airlock's reader.
+        '"steps":["propose","fetch",{"recordOf":{"entries":{'
+        '"origin":"ftp://a.example","path":"/v1/../admin",'
+        '"signIn":"Cam-Bot","keep":"text"}}}]}';
+    final seen = <(AirlockProgramName, Expression)>[];
+    // Accepts only a literal https origin, standing in for the airlock's
+    // reader of what TEL works the expression out to.
     final httpsOnly = ProposalCheck((program, input) {
-      seen.add((program, jsonEncode(input)));
+      seen.add((program, input));
       return switch (input) {
-        {'origin': final String o} => o.startsWith('https://'),
+        RecordOf(:final entries) => switch (entries[RecordKey.of('origin')]) {
+          Literal(value: Text(:final text)) => text.startsWith('https://'),
+          _ => false,
+        },
         _ => false,
       };
     });
@@ -217,24 +330,19 @@ void main() {
 
     test('refuses a stored fetch the reader refuses', () {
       expect(OneActionTool.parse(.decode(badStored), check: httpsOnly), isNull);
-      expect(seen, [
-        (
-          fetch,
-          '{"origin":"ftp://a.example","path":"/v1/../admin",'
-              '"signIn":"Cam-Bot","keep":"text"}',
-        ),
-      ]);
+      expect(seen, hasLength(1));
+      expect(seen.single.$1, fetch);
     });
 
-    test('reads a tool the reader accepts', () {
+    test('reads a tool the reader accepts, handing it the expression', () {
       expect(
         OneActionTool.parse(sent(listCaseFolder().toJson()), check: httpsOnly),
         isNotNull,
       );
-      expect(seen, hasLength(1));
+      expect(seen, [(fetch, listing)]);
     });
 
-    test('is not asked about a proposal that reads the call', () {
+    test('is not asked about a proposal that refers to a parameter', () {
       expect(
         OneActionTool.parse(
           sent(readDocumentPart().toJson()),

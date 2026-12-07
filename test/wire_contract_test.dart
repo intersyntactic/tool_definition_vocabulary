@@ -34,7 +34,7 @@ void main() {
     final input = Input.fields8(
       Field('name', .string(maxLength: 40)),
       Field.orDefault('context', .integer(minimum: 0, maximum: 3), 3),
-      Field.optional('weight', .number(minimum: 0)),
+      Field.optional('limit', .integer(minimum: 1)),
       Field.optional('dry', .boolean()),
       Field('mode', .choice(Mode.values)),
       Field('hunks', .list(.integer(minimum: 1), minItems: 1)),
@@ -47,7 +47,7 @@ void main() {
       '{"type":"object","properties":{'
       '"name":{"type":"string","maxLength":40},'
       '"context":{"type":"integer","minimum":0,"maximum":3,"default":3},'
-      '"weight":{"type":"number","minimum":0},'
+      '"limit":{"type":"integer","minimum":1},'
       '"dry":{"type":"boolean"},'
       '"mode":{"type":"string","enum":["list","stage"]},'
       '"hunks":{"type":"array","items":{"type":"integer","minimum":1},'

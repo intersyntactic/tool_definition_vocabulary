@@ -24,7 +24,7 @@ void main() {
   final everything = Input.fields8(
     Field('name', .string(minLength: 1, maxLength: 4), description: 'A name.'),
     Field.orDefault('context', .integer(minimum: 0, maximum: 3), 3),
-    Field.optional('weight', .number(minimum: 0.5)),
+    Field.optional('limit', .integer(minimum: 1)),
     Field.optional('dry', .boolean()),
     Field('mode', .choice(Mode.values)),
     Field('hunks', .list(.integer(minimum: 1), minItems: 1, maxItems: 2)),
@@ -56,8 +56,8 @@ void main() {
   };
   final everythingCases = <Map<String, Object?>>[
     good,
-    {...good, 'context': 0, 'weight': 0.5, 'dry': false, 'modes': <Object?>[]},
-    {...good, 'context': 2.0, 'weight': 7},
+    {...good, 'context': 0, 'limit': 1, 'dry': false, 'modes': <Object?>[]},
+    {...good, 'context': 2.0, 'limit': 7},
     {
       ...good,
       'at': {
@@ -72,8 +72,8 @@ void main() {
     {...good, 'context': 4},
     {...good, 'context': -1},
     {...good, 'context': 1.5},
-    {...good, 'weight': 0.4},
-    {...good, 'weight': 'x'},
+    {...good, 'limit': 0},
+    {...good, 'limit': 1.5},
     {...good, 'dry': 'yes'},
     {...good, 'mode': 'other'},
     {...good, 'mode': null},
@@ -193,6 +193,32 @@ void main() {
       'no additionalProperties': {...base}..remove('additionalProperties'),
       'no required': {...base}..remove('required'),
       'an unknown top-level key': {...base, r'$schema': 'x'},
+      'a fractional number, which TEL has no value for': withN({
+        'type': 'number',
+      }),
+      'a negative minLength': withN({'type': 'string', 'minLength': -1}),
+      'minLength above maxLength': withN({
+        'type': 'string',
+        'minLength': 3,
+        'maxLength': 2,
+      }),
+      'minimum above maximum': withN({
+        'type': 'integer',
+        'minimum': 3,
+        'maximum': 2,
+      }),
+      'minItems above maxItems': withN({
+        'type': 'array',
+        'items': {'type': 'string'},
+        'minItems': 3,
+        'maxItems': 2,
+      }),
+      'an enum of no values': withN({'type': 'string', 'enum': <String>[]}),
+      'a negative maxItems': withN({
+        'type': 'array',
+        'items': {'type': 'string'},
+        'maxItems': -1,
+      }),
       'not an object': {...base, 'type': 'array'},
       'a required name with no property': {
         ...base,
@@ -347,5 +373,70 @@ void main() {
         ),
       );
     });
+  });
+
+  group('a whole number past 2^53 - 1', () {
+    const past = 9007199254740992;
+    test('is refused when read', () {
+      expect(
+        () => Input.field(Field('n', .integer())).read(.of({'n': past})),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+    test('is refused as a default or a bound when the field is made', () {
+      expect(() => Field.orDefault('n', .integer(), past), throwsArgumentError);
+      expect(() => Schema.integer(maximum: past), throwsArgumentError);
+      expect(() => Schema.integer(minimum: -past), throwsArgumentError);
+    });
+    test('is no bound a schema is read with', () {
+      final schema = JsonObject.of({
+        'type': 'object',
+        'properties': {
+          'n': {'type': 'integer', 'maximum': past},
+        },
+        'required': <String>[],
+        'additionalProperties': false,
+      });
+      expect(Input.parse(schema), isNull);
+    });
+  });
+
+  test('a count past 2^53 - 1, which no reader reads back, is refused', () {
+    expect(() => Schema.string(maxLength: 1 << 60), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), minItems: 1 << 60),
+      throwsArgumentError,
+    );
+    final schema = JsonObject.of({
+      'type': 'object',
+      'properties': {
+        'n': {'type': 'string', 'maxLength': 1 << 60},
+      },
+      'required': <String>[],
+      'additionalProperties': false,
+    });
+    expect(Input.parse(schema), isNull);
+  });
+
+  test('a schema no value can meet is refused when made', () {
+    expect(
+      () => Schema.string(minLength: 3, maxLength: 2),
+      throwsArgumentError,
+    );
+    expect(() => Schema.integer(minimum: 3, maximum: 2), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), minItems: 3, maxItems: 2),
+      throwsArgumentError,
+    );
+    expect(() => Schema.choice(<Mode>[]), throwsArgumentError);
+    expect(Schema.integer(minimum: 2, maximum: 2), isNotNull);
+  });
+
+  test('a negative length or item count is refused when made', () {
+    expect(() => Schema.string(minLength: -1), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), maxItems: -1),
+      throwsArgumentError,
+    );
   });
 }

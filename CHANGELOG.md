@@ -9,25 +9,41 @@
   translates to that provider's spelling.
 - A `OneActionTool`'s steps are one proposal in the airlock's own format:
   `["propose", <program>, <expression>]`. `program` is an `AirlockProgramName`
-  and `programInput` an `Expression` that builds that program's input as the
-  airlock writes it in a proposal, so this package knows no program and
+  and `programInput` an `Expression` whose answer is that program's input as
+  the airlock writes it in a proposal, so this package knows no program and
   the airlock's own reader checks the input. Breaking: `ToolAction`,
   `Fetch` and `OneActionTool.action` are gone, and `OneActionTool.of`
   takes `program` and `programInput`.
-- An expression may read the model's input: `["input", <field>]`, a field every
-  read of the tool's `Input` gives a value for, checked when the tool is
-  made or read. `OneActionTool.proposedFor(call)` reads a call and gives
-  the program and its filled input. `Input.namesAlwaysRead` names those
-  fields.
-- `Expression` is TEL's literals, `input`, `record` and `list`, bounded as TEL
-  bounds them.
+- Breaking: a tool's expression is TEL's, from is_tool_expression_vocabulary,
+  in its one-key-object JSON (`{"recordOf": {"entries": …}}`,
+  `{"parameterReference": {"parameter": …}}`, `lower`, `endsWith`, `listOf`,
+  bare literals). This package's own `Expression` and its array forms are
+  gone. It no longer fills an expression: `OneActionTool.proposedFor` is
+  gone, and `argumentsFor(call)` gives the call's fields as TEL arguments for
+  whoever runs the tool to evaluate with TEL.
+- A parameter an expression refers to, at any depth, is a field every read of
+  the tool's `Input` gives a value for, checked when the tool is made or read.
+  `Input.namesAlwaysRead` names those fields.
+- A `OneActionTool`'s field names are ones TEL can hold: a `ParameterName`
+  (1 to 30 code points) at the top, a `RecordKey` (1 to 64) inside an object.
+- `Schema.integer` reads only whole numbers within ±(2^53 − 1), what every
+  platform and TEL hold exactly, and refuses a bound or default past it.
+  A schema no value can meet, or no reader can read back, is refused when
+  made and not read: a length or item count that is negative or past 2^53 − 1,
+  a lower bound above its upper one, or a `choice` of
+  no values.
+- Breaking: `ProposalCheck` is handed the `Expression`, not a filled JSON
+  value, and only when it refers to no parameter.
+- Breaking: `Schema.number` is gone and a `number` schema is not read: TEL has
+  no fractional value. Whole numbers are `Schema.integer`.
 - Breaking: the old steps spelling,
   `["propose", "fetch", <origin>, <path>, <sign-in>]`, is no longer read.
   A log is only read by a system at the versions that wrote it, so no
   reader meets the old spelling.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
-- On checked_json ^0.5.0 and is_model_vocabulary ^0.6.0.
+- On checked_json ^0.5.0, is_model_vocabulary ^0.6.0 and
+  is_tool_expression_vocabulary ^0.1.0.
 - `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader
   of proposals, such as the airlock's, that refuses a tool whose proposal
   reads nothing from a call and that the reader would refuse, so a bad tool

@@ -1,24 +1,25 @@
 import 'package:checked_json/checked_json.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
+import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart';
 
 import 'input.dart';
-import 'expression.dart';
 
 /// A tool sent as data whose steps propose one action: the airlock
-/// [program] to run, and the [programInput] expression that builds its
-/// input from each call.
+/// [program] to run, and the [programInput] expression whose answer is its
+/// input.
 ///
 /// On the wire it is one JSON object, `name`, `description`,
 /// `inputSchema` and `steps`, where `steps` is
-/// `["propose", <program>, <expression>]`. The program is named as the
-/// airlock names it, and the expression builds the program's input as the
-/// airlock writes that program's input in a proposal. So this package
-/// knows no program: the airlock reads the filled input with the program's
-/// own reader, and refuses it there.
+/// `["propose", <program>, <expression>]` and the expression is TEL's, as
+/// is_tool_expression_vocabulary writes it. The program is named as the
+/// airlock names it; whoever runs the tool evaluates the expression with
+/// TEL, the call's fields as its arguments, and the airlock reads the answer
+/// with the program's own reader. So this package neither evaluates nor knows
+/// a program.
 ///
 /// The model's input reaches the action only through the expression's
-/// `["input", <field>]` references, and each one names a field every read
-/// of [input] gives a value for, so no call leaves one unfilled.
+/// parameter references, and each one names a field every read of [input]
+/// gives a value for, so no call leaves one unbound.
 final class OneActionTool {
   OneActionTool._(
     this.name,
@@ -38,12 +39,14 @@ final class OneActionTool {
   /// The airlock program a call proposes.
   final AirlockProgramName program;
 
-  /// What builds the program's input from a call.
+  /// The expression whose answer, given a call's fields as its arguments, is
+  /// the program's input.
   final Expression programInput;
 
   /// The tool made in Dart, from the [input] its module built. An
-  /// [ArgumentError] when [programInput] reads a field that some read of
-  /// [input] gives no value for.
+  /// [ArgumentError] when a field's name is not one TEL can hold, or
+  /// [programInput] refers to a field that some read of [input] gives no
+  /// value for.
   factory OneActionTool.of({
     required ToolName name,
     required String description,
@@ -51,13 +54,21 @@ final class OneActionTool {
     required AirlockProgramName program,
     required Expression programInput,
   }) {
+    if (_nameTelCannotHold(input.schema) case final field?) {
+      throw ArgumentError.value(
+        field,
+        'input',
+        'names a field TEL cannot hold: 1 to 30 code points at the top, '
+            '1 to ${RecordKey.maxLength} inside an object',
+      );
+    }
     // An Input's own schema is always one Input.parse reads.
     final read = Input.parse(input.schema)!;
-    if (_unfilled(programInput, read) case final field?) {
+    if (_unbound(programInput, read) case final field?) {
       throw ArgumentError.value(
         field,
         'programInput',
-        'reads a field that is neither required nor given a default',
+        'refers to a field that is neither required nor given a default',
       );
     }
     return OneActionTool._(name, description, read, program, programInput);
@@ -70,11 +81,18 @@ final class OneActionTool {
     inputSchema: input.schema,
   );
 
-  /// What [call] proposes: [program], and its input with every reference
-  /// filled from [call] as [input] reads it. A [JsonFieldException] naming
-  /// the field when [input] refuses [call].
-  ({AirlockProgramName program, Object? input}) proposedFor(JsonObject call) =>
-      (program: program, input: programInput.filledFrom(input.read(call)));
+  /// TEL's arguments for [call], to evaluate [programInput] with: each field
+  /// [input] reads from it, defaults included, under its own name. A
+  /// [JsonFieldException] naming the field when [input] refuses [call].
+  Map<ParameterName, Value> argumentsFor(JsonObject call) {
+    final read = input.read(call);
+    // Every field name passed _nameTelCannotHold when this tool was made, and
+    // input refuses a value whose keys or numbers its schema doesn't allow.
+    return Map.unmodifiable({
+      for (final name in read.keys)
+        ParameterName.of(name): Value.fromJson(read.raw(name)),
+    });
+  }
 
   /// The tool [json] describes, as [toJson] writes it; null for any other
   /// object, or for one whose proposal [check] refuses.
@@ -82,32 +100,25 @@ final class OneActionTool {
     if (!json.keys.every(_keys.contains) || json.keys.length != _keys.length) {
       return null;
     }
+    final schema = JsonObject.parse(json.raw('inputSchema'));
+    if (schema == null || _nameTelCannotHold(schema) != null) return null;
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
-      JsonObject.parse(json.raw('inputSchema')),
+      Input.parse(schema),
       _proposal(json.raw('steps')),
     )) {
       (
         final name?,
         final String description,
-        final schema?,
+        final input?,
         (final program, final programInput)?,
       ) =>
-        switch (Input.parse(schema)) {
-          final input? => OneActionTool._(
-            name,
-            description,
-            input,
-            program,
-            programInput,
-          ),
-          null => null,
-        },
+        OneActionTool._(name, description, input, program, programInput),
       _ => null,
     };
     return parsed == null ||
-            _unfilled(parsed.programInput, parsed.input) != null ||
+            _unbound(parsed.programInput, parsed.input) != null ||
             !check._accepts(parsed.program, parsed.programInput)
         ? null
         : parsed;
@@ -126,14 +137,14 @@ final class OneActionTool {
 /// What [OneActionTool.parse] does with the proposal a tool's steps make:
 /// hand it to a reader of proposals, such as the airlock's, or [none].
 ///
-/// Only a proposal that reads nothing from a call can be checked when the
-/// tool is read; one that reads the model's input is checked per call, by
-/// the airlock.
+/// Only a proposal that refers to no parameter can be checked when the tool
+/// is read; one that reads the model's input is checked per call, by the
+/// airlock.
 final class ProposalCheck {
   /// Checks with [accepts], which says whether [program] may be proposed
-  /// with [input], a program input as the airlock writes it in a proposal.
+  /// with the answer of [input], an expression that refers to no parameter.
   const ProposalCheck(
-    bool Function(AirlockProgramName program, Object? input) accepts,
+    bool Function(AirlockProgramName program, Expression input) accepts,
   ) : _check = accepts;
 
   const ProposalCheck._none() : _check = null;
@@ -142,13 +153,13 @@ final class ProposalCheck {
   /// each tool itself.
   static const none = ProposalCheck._none();
 
-  final bool Function(AirlockProgramName program, Object? input)? _check;
+  final bool Function(AirlockProgramName program, Expression input)? _check;
 
   bool _accepts(AirlockProgramName program, Expression programInput) =>
       switch (_check) {
         null => true,
-        _ when programInput.inputFields.isNotEmpty => true,
-        final check => check(program, programInput.filledFrom(.empty)),
+        _ when _parameters(programInput).isNotEmpty => true,
+        final check => check(program, programInput),
       };
 }
 
@@ -156,7 +167,7 @@ final class ProposalCheck {
 (AirlockProgramName, Expression)? _proposal(Object? steps) => switch (steps) {
   [_propose, final String program, final expression] => switch ((
     AirlockProgramName.parse(program),
-    Expression.parse(expression),
+    _expression(expression),
   )) {
     (final program?, final expression?) => (program, expression),
     _ => null,
@@ -164,12 +175,56 @@ final class ProposalCheck {
   _ => null,
 };
 
-/// The first field [expression] reads that some read of [input] gives no value
-/// for; null when there is none.
-String? _unfilled(Expression expression, Input<Object?> input) => expression
-    .inputFields
-    .where((f) => !input.namesAlwaysRead.contains(f))
-    .firstOrNull;
+/// The expression [json] spells, or null when TEL refuses it.
+Expression? _expression(Object? json) {
+  try {
+    return parseDecoded(json);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The names of the parameters [expression] refers to.
+Iterable<String> _parameters(Expression expression) => switch (expression) {
+  Literal() => const [],
+  ParameterReference(:final parameter) => [parameter.name],
+  Lower(:final text) => _parameters(text),
+  EndsWith(:final text, :final suffix) => [
+    ..._parameters(text),
+    ..._parameters(suffix),
+  ],
+  ListOf(:final items) => items.expand(_parameters),
+  RecordOf(:final entries) => entries.values.expand(_parameters),
+};
+
+/// The first parameter [expression] refers to that some read of [input]
+/// gives no value for; null when there is none.
+String? _unbound(Expression expression, Input<Object?> input) =>
+    _parameters(expression)
+        .where((p) => !input.namesAlwaysRead.contains(p))
+        .firstOrNull;
+
+/// The first field name in [schema] that TEL cannot hold, or null: a
+/// top-level field is a [ParameterName], and a field of an object inside it
+/// is a [RecordKey].
+String? _nameTelCannotHold(JsonObject schema) {
+  String? within(Object? json, bool top) {
+    final o = JsonObject.parse(json);
+    if (o == null) return null;
+    if (JsonObject.parse(o.raw('properties')) case final properties?) {
+      for (final name in properties.keys) {
+        final fits = top
+            ? ParameterName.parse(name) != null
+            : RecordKey.parse(name) != null;
+        if (!fits) return name;
+        if (within(properties.raw(name), false) case final bad?) return bad;
+      }
+    }
+    return within(o.raw('items'), false);
+  }
+
+  return within(schema, true);
+}
 
 /// The tool name [json] is, or null if it is none.
 ToolName? _toolName(Object? json) =>

@@ -490,7 +490,7 @@ final class Schema<T> {
     int? whole(String k) => wholeNumber(json.raw(k));
     // Bounds the constructors above accept, so reading one never throws.
     int? count(String k) => switch (whole(k)) {
-      final n? when n >= 0 => n,
+      final n? when _within(n, 0, WholeNumber.max) => n,
       _ => null,
     };
     int? bound(String k) => switch (whole(k)) {
@@ -602,9 +602,12 @@ bool _only(JsonObject json, Set<String> keys) => json.keys.every(keys.contains);
 
 String _path(String at, String name) => at.isEmpty ? name : '$at.$name';
 
-/// Refuses a negative length or item count.
+/// Refuses a length or item count that is negative, or past [WholeNumber.max]
+/// where the schema written could not be read back.
 void _count(int? n, String name) {
-  if (n != null && n < 0) throw ArgumentError.value(n, name, 'is negative');
+  if (n != null && !_within(n, 0, WholeNumber.max)) {
+    throw ArgumentError.value(n, name, 'is not 0 to ${WholeNumber.max}');
+  }
 }
 
 /// Refuses a lower bound above its upper one, which no value can meet.

@@ -28,8 +28,9 @@
   (1 to 30 code points) at the top, a `RecordKey` (1 to 64) inside an object.
 - `Schema.integer` reads only whole numbers within ±(2^53 − 1), what every
   platform and TEL hold exactly, and refuses a bound or default past it.
-  A schema no value can meet is refused when made and not read: a negative
-  length or item count, a lower bound above its upper one, or a `choice` of
+  A schema no value can meet, or no reader can read back, is refused when
+  made and not read: a length or item count that is negative or past 2^53 − 1,
+  a lower bound above its upper one, or a `choice` of
   no values.
 - Breaking: `ProposalCheck` is handed the `Expression`, not a filled JSON
   value, and only when it refers to no parameter.

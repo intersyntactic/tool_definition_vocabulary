@@ -401,6 +401,23 @@ void main() {
     });
   });
 
+  test('a count past 2^53 - 1, which no reader reads back, is refused', () {
+    expect(() => Schema.string(maxLength: 1 << 60), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), minItems: 1 << 60),
+      throwsArgumentError,
+    );
+    final schema = JsonObject.of({
+      'type': 'object',
+      'properties': {
+        'n': {'type': 'string', 'maxLength': 1 << 60},
+      },
+      'required': <String>[],
+      'additionalProperties': false,
+    });
+    expect(Input.parse(schema), isNull);
+  });
+
   test('a schema no value can meet is refused when made', () {
     expect(
       () => Schema.string(minLength: 3, maxLength: 2),

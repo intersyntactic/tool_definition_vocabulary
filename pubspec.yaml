@@ -16,7 +16,7 @@ dependencies:
   is_tool_expression_vocabulary:
     git:
       url: https://github.com/intersyntactic/tool_expression_vocabulary
-      ref: feat/value-json
+      ref: 70147f9f491e22f7caf93157b444edef356ffbc9
 
 dev_dependencies:
   analyzer: ^14.7.0

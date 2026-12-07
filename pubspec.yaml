@@ -12,11 +12,7 @@ environment:
 dependencies:
   checked_json: ^0.5.0
   is_model_vocabulary: ^0.6.0
-  # Until is_tool_expression_vocabulary 0.1.0 is on pub.dev.
-  is_tool_expression_vocabulary:
-    git:
-      url: https://github.com/intersyntactic/tool_expression_vocabulary
-      ref: 70147f9f491e22f7caf93157b444edef356ffbc9
+  is_tool_expression_vocabulary: ^0.1.0
 
 dev_dependencies:
   analyzer: ^14.7.0

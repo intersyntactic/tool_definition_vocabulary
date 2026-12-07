@@ -65,25 +65,22 @@ so the rules the model is told are the rules it is held to.
   JSON spelling per tool, where `steps` is
   `["propose", <program>, <expression>]`. The program is an
   `AirlockProgramName`, named as the airlock names it, and the expression
-  builds that program's input as the airlock writes it in a proposal. So
-  this package knows no program: the airlock reads the filled input with
-  the program's own reader and refuses it there. `proposedFor(call)` reads
-  a call through the tool's `Input` and gives the program and its input
-  with every `["input", <field>]` filled in; each such field is one every
-  read gives a value for. Unlike
+  is TEL's, from is_tool_expression_vocabulary, whose answer is that
+  program's input as the airlock writes it in a proposal. This package
+  neither evaluates nor knows a program: whoever runs the tool evaluates
+  the expression with TEL, the call's fields as its arguments, and the
+  airlock reads the answer with the program's own reader. `argumentsFor(call)`
+  reads a call through the tool's `Input` and gives those arguments, defaults
+  included. Each parameter the expression refers to is a field every read
+  gives a value for, and each field name is one TEL can hold: 1 to 30 code
+  points at the top, 1 to 64 inside an object. Unlike
   `ToolSpec`, it carries no Dart function, output or `concurrent` flag:
   the airlock decides every effect.
-- `Expression`: the part of TEL, the tool expression language, that a
-  `OneActionTool` builds an input with. A string, whole number or boolean
-  is itself; every array is a form: `["input", <field>]`,
-  `["record", <key>, <expression>, …]` or `["list", <expression>…]`. So no
-  literal is read as a reference. Bounded as TEL bounds it: 64 deep,
-  64 KiB a string, 1,000 items a list, ±2^53 − 1.
 - `Field<T>`: a name, a `Schema<T>` and a description. Required as made;
   `Field.optional` reads an absent or null field as null, and
   `Field.orDefault` reads it as a value the schema also shows the model as
   its `default`.
-- `Schema<T>`: one JSON value: `string`, `integer`, `number`, `boolean`,
+- `Schema<T>`: one JSON value: `string`, `integer`, `boolean`,
   `choice` (a Dart enum, sent by name), `list` and `object`, with JSON
   Schema's own names for their constraints (`minLength`, `maxLength`,
   `minimum`, `maximum`, `minItems`, `maxItems`). The reader checks each

@@ -24,7 +24,7 @@ void main() {
   final everything = Input.fields8(
     Field('name', .string(minLength: 1, maxLength: 4), description: 'A name.'),
     Field.orDefault('context', .integer(minimum: 0, maximum: 3), 3),
-    Field.optional('weight', .number(minimum: 0.5)),
+    Field.optional('limit', .integer(minimum: 1)),
     Field.optional('dry', .boolean()),
     Field('mode', .choice(Mode.values)),
     Field('hunks', .list(.integer(minimum: 1), minItems: 1, maxItems: 2)),
@@ -56,8 +56,8 @@ void main() {
   };
   final everythingCases = <Map<String, Object?>>[
     good,
-    {...good, 'context': 0, 'weight': 0.5, 'dry': false, 'modes': <Object?>[]},
-    {...good, 'context': 2.0, 'weight': 7},
+    {...good, 'context': 0, 'limit': 1, 'dry': false, 'modes': <Object?>[]},
+    {...good, 'context': 2.0, 'limit': 7},
     {
       ...good,
       'at': {
@@ -72,8 +72,8 @@ void main() {
     {...good, 'context': 4},
     {...good, 'context': -1},
     {...good, 'context': 1.5},
-    {...good, 'weight': 0.4},
-    {...good, 'weight': 'x'},
+    {...good, 'limit': 0},
+    {...good, 'limit': 1.5},
     {...good, 'dry': 'yes'},
     {...good, 'mode': 'other'},
     {...good, 'mode': null},
@@ -193,6 +193,9 @@ void main() {
       'no additionalProperties': {...base}..remove('additionalProperties'),
       'no required': {...base}..remove('required'),
       'an unknown top-level key': {...base, r'$schema': 'x'},
+      'a fractional number, which TEL has no value for': withN({
+        'type': 'number',
+      }),
       'not an object': {...base, 'type': 'array'},
       'a required name with no property': {
         ...base,

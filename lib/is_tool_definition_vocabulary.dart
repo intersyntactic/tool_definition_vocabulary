@@ -23,11 +23,12 @@ export 'package:checked_json/checked_json.dart'
     show JsonFieldException, JsonObject;
 export 'package:is_model_vocabulary/is_model_vocabulary.dart'
     show OfferedTool, ToolName;
+export 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'
+    show Expression, ParameterName, RecordKey, Value;
 
 export 'src/input.dart';
 export 'src/one_action_tool.dart';
 export 'src/output.dart';
-export 'src/expression.dart';
 
 /// One tool's definition: its name, description, [input] and [output], and
 /// the types of what a call takes, [I], and returns, [O].

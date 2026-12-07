@@ -388,20 +388,6 @@ final class Schema<T> {
     );
   }
 
-  /// A finite number from [minimum] to [maximum].
-  static Schema<num> number({num? minimum, num? maximum}) {
-    final wanted = _ranged('a finite number', minimum, maximum);
-    return Schema._(
-      {'type': 'number', 'minimum': ?minimum, 'maximum': ?maximum},
-      wanted,
-      (v, at) => switch (v) {
-        final num n when n.isFinite && _within(n, minimum, maximum) => n,
-        _ => throw JsonFieldException(at, wanted),
-      },
-      (n, _) => n,
-    );
-  }
-
   static Schema<bool> boolean() => Schema._(
     {'type': 'boolean'},
     'true or false',
@@ -484,10 +470,6 @@ final class Schema<T> {
   /// for any other schema. Read as JSON.
   static Schema<Object?>? _parse(JsonObject json) {
     int? whole(String k) => wholeNumber(json.raw(k));
-    num? finite(String k) => switch (json.raw(k)) {
-      final num n when n.isFinite => n,
-      _ => null,
-    };
     // Whether each of [keys] is absent or reads as non-null.
     bool fits(List<String> keys, Object? Function(String) read) =>
         keys.every((k) => !json.has(k) || read(k) != null);
@@ -515,8 +497,6 @@ final class Schema<T> {
         ),
       _JsonType.integer when only(const {'minimum', 'maximum'}, whole) =>
         _asJson(integer(minimum: whole('minimum'), maximum: whole('maximum'))),
-      _JsonType.number when only(const {'minimum', 'maximum'}, finite) =>
-        _asJson(number(minimum: finite('minimum'), maximum: finite('maximum'))),
       _JsonType.boolean when _only(json, const {'type'}) => _asJson(boolean()),
       _JsonType.array
           when _only(json, const {'type', 'items', 'minItems', 'maxItems'}) &&
@@ -541,7 +521,6 @@ final class Schema<T> {
       },
       _JsonType.string ||
       _JsonType.integer ||
-      _JsonType.number ||
       _JsonType.boolean ||
       _JsonType.array ||
       null => null,
@@ -577,7 +556,6 @@ enum _Presence {
 enum _JsonType {
   string,
   integer,
-  number,
   boolean,
   array,
   object;
@@ -591,10 +569,10 @@ bool _only(JsonObject json, Set<String> keys) => json.keys.every(keys.contains);
 
 String _path(String at, String name) => at.isEmpty ? name : '$at.$name';
 
-bool _within(num n, num? lo, num? hi) =>
+bool _within(int n, int? lo, int? hi) =>
     (lo == null || n >= lo) && (hi == null || n <= hi);
 
-String _ranged(String what, num? lo, num? hi) => switch ((lo, hi)) {
+String _ranged(String what, int? lo, int? hi) => switch ((lo, hi)) {
   (null, null) => what,
   (final lo?, null) => '$what from $lo',
   (null, final hi?) => '$what up to $hi',

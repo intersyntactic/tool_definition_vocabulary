@@ -44,6 +44,7 @@ const _allowedPackages = {
   'checked_json',
   'is_model_vocabulary',
   'is_outcome_vocabulary',
+  'is_tool_expression_vocabulary',
 };
 
 bool _allowed(String target) {

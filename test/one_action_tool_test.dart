@@ -134,6 +134,17 @@ void main() {
       );
     });
 
+    test('hold a list of any length, as TEL values have no cap', () {
+      final tags = withInput(
+        Input.field(Field('tags', Schema.list(Schema.string()))),
+        parameter('tags'),
+      );
+      final many = [for (var i = 0; i < 101; i++) '$i'];
+      expect(tags.argumentsFor(sent({'tags': many})), {
+        ParameterName.of('tags'): ListValue([for (final s in many) Text(s)]),
+      });
+    });
+
     test('are refused when the input refuses the call, naming the field', () {
       expect(
         () => tool.argumentsFor(sent({'document': 'toolu_01'})),

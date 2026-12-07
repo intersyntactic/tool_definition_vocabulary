@@ -362,6 +362,7 @@ final class Schema<T> {
   static Schema<String> string({int? minLength, int? maxLength}) {
     _count(minLength, 'minLength');
     _count(maxLength, 'maxLength');
+    _ordered(minLength, maxLength, 'maxLength');
     final wanted = switch ((minLength, maxLength)) {
       (null, null) => 'a string',
       (final lo?, null) => 'a string of at least $lo ${_chars(lo)}',
@@ -385,6 +386,7 @@ final class Schema<T> {
   static Schema<int> integer({int? minimum, int? maximum}) {
     _whole(minimum, 'minimum');
     _whole(maximum, 'maximum');
+    _ordered(minimum, maximum, 'maximum');
     final wanted = _ranged('an integer', minimum, maximum);
     return Schema._(
       {'type': 'integer', 'minimum': ?minimum, 'maximum': ?maximum},
@@ -418,6 +420,7 @@ final class Schema<T> {
   static Schema<T> _oneOf<T>(List<T> values, String Function(T) name) {
     // A copy, so the reader and the schema shown keep the same choices even
     // if the caller's list changes.
+    if (values.isEmpty) throw ArgumentError.value(values, 'values', 'is empty');
     final choices = List<T>.unmodifiable(values);
     final wanted = 'one of ${choices.map(name).join(', ')}';
     return Schema._(
@@ -441,6 +444,7 @@ final class Schema<T> {
   }) {
     _count(minItems, 'minItems');
     _count(maxItems, 'maxItems');
+    _ordered(minItems, maxItems, 'maxItems');
     final wanted = switch ((minItems, maxItems)) {
       (null, null) => 'a list',
       (final lo?, null) => 'a list of at least $lo ${_items(lo)}',
@@ -504,7 +508,8 @@ final class Schema<T> {
       _JsonType.string when json.has('enum') =>
         _only(json, const {'type', 'enum'})
             ? switch (json.raw('enum')) {
-                final List<Object?> l when l.every((x) => x is String) =>
+                final List<Object?> l
+                    when l.isNotEmpty && l.every((x) => x is String) =>
                   _asJson(
                     _oneOf([
                       for (final x in l)
@@ -514,16 +519,21 @@ final class Schema<T> {
                 _ => null,
               }
             : null,
-      _JsonType.string when only(const {'minLength', 'maxLength'}, count) =>
+      _JsonType.string
+          when only(const {'minLength', 'maxLength'}, count) &&
+              _inOrder(count('minLength'), count('maxLength')) =>
         _asJson(
           string(minLength: count('minLength'), maxLength: count('maxLength')),
         ),
-      _JsonType.integer when only(const {'minimum', 'maximum'}, bound) =>
+      _JsonType.integer
+          when only(const {'minimum', 'maximum'}, bound) &&
+              _inOrder(bound('minimum'), bound('maximum')) =>
         _asJson(integer(minimum: bound('minimum'), maximum: bound('maximum'))),
       _JsonType.boolean when _only(json, const {'type'}) => _asJson(boolean()),
       _JsonType.array
           when _only(json, const {'type', 'items', 'minItems', 'maxItems'}) &&
-              fits(const ['minItems', 'maxItems'], count) =>
+              fits(const ['minItems', 'maxItems'], count) &&
+              _inOrder(count('minItems'), count('maxItems')) =>
         switch (JsonObject.parse(json.raw('items'))) {
           final itemsJson? => switch (_parse(itemsJson)) {
             final items? => _asJson(
@@ -596,6 +606,15 @@ String _path(String at, String name) => at.isEmpty ? name : '$at.$name';
 void _count(int? n, String name) {
   if (n != null && n < 0) throw ArgumentError.value(n, name, 'is negative');
 }
+
+/// Refuses a lower bound above its upper one, which no value can meet.
+void _ordered(int? lo, int? hi, String name) {
+  if (!_inOrder(lo, hi)) {
+    throw ArgumentError.value(hi, name, 'is below the lower bound $lo');
+  }
+}
+
+bool _inOrder(int? lo, int? hi) => lo == null || hi == null || lo <= hi;
 
 /// Refuses a bound past ±[WholeNumber.max], which no value read can meet.
 void _whole(int? n, String name) {

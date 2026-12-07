@@ -197,6 +197,23 @@ void main() {
         'type': 'number',
       }),
       'a negative minLength': withN({'type': 'string', 'minLength': -1}),
+      'minLength above maxLength': withN({
+        'type': 'string',
+        'minLength': 3,
+        'maxLength': 2,
+      }),
+      'minimum above maximum': withN({
+        'type': 'integer',
+        'minimum': 3,
+        'maximum': 2,
+      }),
+      'minItems above maxItems': withN({
+        'type': 'array',
+        'items': {'type': 'string'},
+        'minItems': 3,
+        'maxItems': 2,
+      }),
+      'an enum of no values': withN({'type': 'string', 'enum': <String>[]}),
       'a negative maxItems': withN({
         'type': 'array',
         'items': {'type': 'string'},
@@ -382,6 +399,20 @@ void main() {
       });
       expect(Input.parse(schema), isNull);
     });
+  });
+
+  test('a schema no value can meet is refused when made', () {
+    expect(
+      () => Schema.string(minLength: 3, maxLength: 2),
+      throwsArgumentError,
+    );
+    expect(() => Schema.integer(minimum: 3, maximum: 2), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), minItems: 3, maxItems: 2),
+      throwsArgumentError,
+    );
+    expect(() => Schema.choice(<Mode>[]), throwsArgumentError);
+    expect(Schema.integer(minimum: 2, maximum: 2), isNotNull);
   });
 
   test('a negative length or item count is refused when made', () {

@@ -9,8 +9,8 @@
   translates to that provider's spelling.
 - A `OneActionTool`'s steps are one proposal in the airlock's own format:
   `["propose", <program>, <expression>]`. `program` is an `AirlockProgramName`
-  and `programInput` an `Expression` that builds that program's input as the
-  airlock writes it in a proposal, so this package knows no program and
+  and `programInput` an `Expression` whose answer is that program's input as
+  the airlock writes it in a proposal, so this package knows no program and
   the airlock's own reader checks the input. Breaking: `ToolAction`,
   `Fetch` and `OneActionTool.action` are gone, and `OneActionTool.of`
   takes `program` and `programInput`.
@@ -26,6 +26,9 @@
   `Input.namesAlwaysRead` names those fields.
 - A `OneActionTool`'s field names are ones TEL can hold: a `ParameterName`
   (1 to 30 code points) at the top, a `RecordKey` (1 to 64) inside an object.
+- `Schema.integer` reads only whole numbers within ±(2^53 − 1), what every
+  platform and TEL hold exactly, and refuses a bound or default past it.
+  `Schema.string` and `Schema.list` refuse a negative length or item count.
 - Breaking: `ProposalCheck` is handed the `Expression`, not a filled JSON
   value, and only when it refers to no parameter.
 - Breaking: `Schema.number` is gone and a `number` schema is not read: TEL has

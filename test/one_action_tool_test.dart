@@ -165,6 +165,16 @@ void main() {
         throwsArgumentError,
       );
     });
+    test('inside a list or a record', () {
+      expect(
+        () => withInput(optional, ListOf(items: [text('a'), parameter('n')])),
+        throwsArgumentError,
+      );
+      expect(
+        () => withInput(optional, record({'k': parameter('n')})),
+        throwsArgumentError,
+      );
+    });
     test('but not when the field has a default', () {
       expect(
         withInput(

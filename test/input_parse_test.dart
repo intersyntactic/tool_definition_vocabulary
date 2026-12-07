@@ -196,6 +196,12 @@ void main() {
       'a fractional number, which TEL has no value for': withN({
         'type': 'number',
       }),
+      'a negative minLength': withN({'type': 'string', 'minLength': -1}),
+      'a negative maxItems': withN({
+        'type': 'array',
+        'items': {'type': 'string'},
+        'maxItems': -1,
+      }),
       'not an object': {...base, 'type': 'array'},
       'a required name with no property': {
         ...base,
@@ -350,5 +356,39 @@ void main() {
         ),
       );
     });
+  });
+
+  group('a whole number past 2^53 - 1', () {
+    const past = 9007199254740992;
+    test('is refused when read', () {
+      expect(
+        () => Input.field(Field('n', .integer())).read(.of({'n': past})),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+    test('is refused as a default or a bound when the field is made', () {
+      expect(() => Field.orDefault('n', .integer(), past), throwsArgumentError);
+      expect(() => Schema.integer(maximum: past), throwsArgumentError);
+      expect(() => Schema.integer(minimum: -past), throwsArgumentError);
+    });
+    test('is no bound a schema is read with', () {
+      final schema = JsonObject.of({
+        'type': 'object',
+        'properties': {
+          'n': {'type': 'integer', 'maximum': past},
+        },
+        'required': <String>[],
+        'additionalProperties': false,
+      });
+      expect(Input.parse(schema), isNull);
+    });
+  });
+
+  test('a negative length or item count is refused when made', () {
+    expect(() => Schema.string(minLength: -1), throwsArgumentError);
+    expect(
+      () => Schema.list(Schema.string(), maxItems: -1),
+      throwsArgumentError,
+    );
   });
 }

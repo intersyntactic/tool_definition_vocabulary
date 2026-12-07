@@ -1,4 +1,6 @@
 import 'package:checked_json/checked_json.dart';
+import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'
+    show WholeNumber;
 
 /// What a tool takes: the JSON Schema that tells the model the object to
 /// send, and the reader that turns the object it sent into an [I].
@@ -355,8 +357,11 @@ final class Schema<T> {
   /// as a `Schema<Object?>` can still be asked for it.
   final Object? Function(Object? value, String at)? _write;
 
-  /// A string, [minLength] to [maxLength] characters long.
+  /// A string, [minLength] to [maxLength] characters long. An [ArgumentError]
+  /// for a negative bound, which JSON Schema has no meaning for.
   static Schema<String> string({int? minLength, int? maxLength}) {
+    _count(minLength, 'minLength');
+    _count(maxLength, 'maxLength');
     final wanted = switch ((minLength, maxLength)) {
       (null, null) => 'a string',
       (final lo?, null) => 'a string of at least $lo ${_chars(lo)}',
@@ -374,14 +379,21 @@ final class Schema<T> {
     );
   }
 
-  /// A whole number from [minimum] to [maximum], as [wholeNumber] reads one.
+  /// A whole number from [minimum] to [maximum], as [wholeNumber] reads one,
+  /// and never past ±[WholeNumber.max], the most every platform and TEL hold
+  /// exactly. An [ArgumentError] for a bound past it.
   static Schema<int> integer({int? minimum, int? maximum}) {
+    _whole(minimum, 'minimum');
+    _whole(maximum, 'maximum');
     final wanted = _ranged('an integer', minimum, maximum);
     return Schema._(
       {'type': 'integer', 'minimum': ?minimum, 'maximum': ?maximum},
       wanted,
       (v, at) => switch (wholeNumber(v)) {
-        final n? when _within(n, minimum, maximum) => n,
+        final n?
+            when _within(n, -WholeNumber.max, WholeNumber.max) &&
+                _within(n, minimum, maximum) =>
+          n,
         _ => throw JsonFieldException(at, wanted),
       },
       (n, _) => n,
@@ -427,6 +439,8 @@ final class Schema<T> {
     int? minItems,
     int? maxItems,
   }) {
+    _count(minItems, 'minItems');
+    _count(maxItems, 'maxItems');
     final wanted = switch ((minItems, maxItems)) {
       (null, null) => 'a list',
       (final lo?, null) => 'a list of at least $lo ${_items(lo)}',
@@ -470,6 +484,15 @@ final class Schema<T> {
   /// for any other schema. Read as JSON.
   static Schema<Object?>? _parse(JsonObject json) {
     int? whole(String k) => wholeNumber(json.raw(k));
+    // Bounds the constructors above accept, so reading one never throws.
+    int? count(String k) => switch (whole(k)) {
+      final n? when n >= 0 => n,
+      _ => null,
+    };
+    int? bound(String k) => switch (whole(k)) {
+      final n? when _within(n, -WholeNumber.max, WholeNumber.max) => n,
+      _ => null,
+    };
     // Whether each of [keys] is absent or reads as non-null.
     bool fits(List<String> keys, Object? Function(String) read) =>
         keys.every((k) => !json.has(k) || read(k) != null);
@@ -491,23 +514,23 @@ final class Schema<T> {
                 _ => null,
               }
             : null,
-      _JsonType.string when only(const {'minLength', 'maxLength'}, whole) =>
+      _JsonType.string when only(const {'minLength', 'maxLength'}, count) =>
         _asJson(
-          string(minLength: whole('minLength'), maxLength: whole('maxLength')),
+          string(minLength: count('minLength'), maxLength: count('maxLength')),
         ),
-      _JsonType.integer when only(const {'minimum', 'maximum'}, whole) =>
-        _asJson(integer(minimum: whole('minimum'), maximum: whole('maximum'))),
+      _JsonType.integer when only(const {'minimum', 'maximum'}, bound) =>
+        _asJson(integer(minimum: bound('minimum'), maximum: bound('maximum'))),
       _JsonType.boolean when _only(json, const {'type'}) => _asJson(boolean()),
       _JsonType.array
           when _only(json, const {'type', 'items', 'minItems', 'maxItems'}) &&
-              fits(const ['minItems', 'maxItems'], whole) =>
+              fits(const ['minItems', 'maxItems'], count) =>
         switch (JsonObject.parse(json.raw('items'))) {
           final itemsJson? => switch (_parse(itemsJson)) {
             final items? => _asJson(
               list(
                 items,
-                minItems: whole('minItems'),
-                maxItems: whole('maxItems'),
+                minItems: count('minItems'),
+                maxItems: count('maxItems'),
               ),
               hasJsonForm: items._write != null,
             ),
@@ -568,6 +591,18 @@ enum _JsonType {
 bool _only(JsonObject json, Set<String> keys) => json.keys.every(keys.contains);
 
 String _path(String at, String name) => at.isEmpty ? name : '$at.$name';
+
+/// Refuses a negative length or item count.
+void _count(int? n, String name) {
+  if (n != null && n < 0) throw ArgumentError.value(n, name, 'is negative');
+}
+
+/// Refuses a bound past ±[WholeNumber.max], which no value read can meet.
+void _whole(int? n, String name) {
+  if (n != null && !_within(n, -WholeNumber.max, WholeNumber.max)) {
+    throw ArgumentError.value(n, name, 'is past ±${WholeNumber.max}');
+  }
+}
 
 bool _within(int n, int? lo, int? hi) =>
     (lo == null || n >= lo) && (hi == null || n <= hi);

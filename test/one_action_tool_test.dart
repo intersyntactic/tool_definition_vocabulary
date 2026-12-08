@@ -170,6 +170,37 @@ void main() {
           refusedAt('note'),
         );
       });
+      test('without quoting a key inside the value raw', () {
+        final nested = withInput(
+          Input.field(
+            Field(
+              'at',
+              Schema.object(
+                Input.field(Field('a\nb', Schema.list(Schema.string()))),
+              ),
+            ),
+          ),
+          parameter('at'),
+        );
+        final over = List.filled(
+          BoundedTree.maxCodePoints ~/ Text.maxLength + 1,
+          'a' * Text.maxLength,
+        );
+        expect(
+          () => nested.argumentsFor(
+            sent({
+              'at': {'a\nb': over},
+            }),
+          ),
+          throwsA(
+            isA<JsonFieldException>().having(
+              (e) => '$e'.contains('\n'),
+              'holds a raw newline',
+              isFalse,
+            ),
+          ),
+        );
+      });
       test('a value over the code points one tree may hold', () {
         // Each string, and the list's length, is within its own cap; the
         // code points together are not.
@@ -392,6 +423,39 @@ void main() {
           parameter('note'),
         ).argumentsFor(.of({})),
         hasLength(1),
+      );
+    });
+    test("a default past TEL's limits on a whole value", () {
+      // Each string, and the list's length, is within its own ceiling; the
+      // code points together are not.
+      final over = List.filled(
+        BoundedTree.maxCodePoints ~/ Text.maxLength + 1,
+        'a' * Text.maxLength,
+      );
+      Input<Object?> rows(List<String> d) =>
+          Input.field(Field.orDefault('rows', Schema.list(Schema.string()), d));
+      expect(() => withInput(rows(over), text('x')), throwsArgumentError);
+      final under = over.sublist(1);
+      final tool = withInput(rows(under), parameter('rows'));
+      expect(tool.argumentsFor(.of({})), hasLength(1));
+      final wire = tool.toJson().asUncheckedMap();
+      final schema = JsonObject.parse(wire['inputSchema'])!.asUncheckedMap();
+      final properties = JsonObject.parse(schema['properties'])!;
+      final row = JsonObject.parse(properties.raw('rows'))!.asUncheckedMap();
+      expect(
+        OneActionTool.parse(
+          sent({
+            ...wire,
+            'inputSchema': {
+              ...schema,
+              'properties': {
+                'rows': {...row, 'default': over},
+              },
+            },
+          }),
+          check: .none,
+        ),
+        isNull,
       );
     });
     test('a choice over ${Text.maxLength} code points', () {

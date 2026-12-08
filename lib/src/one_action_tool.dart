@@ -71,7 +71,8 @@ final class OneActionTool {
           'states a bound or default past what TEL can hold: '
               '${Text.maxLength} code points in a string, '
               '${ListValue.maxItems} items in a list, '
-              '${RecordValue.maxEntries} fields in an object inside',
+              '${RecordValue.maxEntries} fields in an object inside, '
+              'and for a default, $_wholeValueLimits',
         ));
     if (_unbound(programInput, read) case final field?) {
       throw ArgumentError.value(
@@ -103,11 +104,10 @@ final class OneActionTool {
     Value value(String name) {
       try {
         return Value.fromJson(read.raw(name));
-      } on FormatException catch (e) {
-        throw JsonFieldException.at(
-          call.path.named(name),
-          'a value TEL can hold (${e.message})',
-        );
+      } on FormatException {
+        // TEL's own message is not passed on: its pointer quotes the call's
+        // keys unescaped.
+        throw JsonFieldException.at(call.path.named(name), _wholeValueLimits);
       }
     }
 
@@ -253,12 +253,44 @@ String? _nameTelCannotHold(JsonObject schema) {
 /// list or nested object TEL can't: null when a bound, choice or default it
 /// states is past them. The input's own fields are each an argument, not
 /// one record, so their count has no such cap.
-Input<JsonObject>? _readWithinTel(JsonObject schema) => Input.parseWithin(
-  schema,
-  mostCodePoints: Text.maxLength,
-  mostItems: ListValue.maxItems,
-  mostFieldsInside: RecordValue.maxEntries,
-);
+Input<JsonObject>? _readWithinTel(JsonObject schema) {
+  final read = Input.parseWithin(
+    schema,
+    mostCodePoints: Text.maxLength,
+    mostItems: ListValue.maxItems,
+    mostFieldsInside: RecordValue.maxEntries,
+  );
+  return read == null || _defaultTelCannotHold(read.schema) ? null : read;
+}
+
+/// Whether a default anywhere in [schema] is past TEL's limits on a whole
+/// value, which the ceilings on each string and list can't see: such a
+/// default would be refused on every call that leaves its field out.
+bool _defaultTelCannotHold(JsonObject schema) {
+  bool within(Object? json) {
+    final o = JsonObject.parse(json);
+    if (o == null) return false;
+    if (o.has('default')) {
+      try {
+        Value.fromJson(o.raw('default'));
+      } on FormatException {
+        return true;
+      }
+    }
+    if (JsonObject.parse(o.raw('properties')) case final properties?) {
+      if (properties.keys.any((k) => within(properties.raw(k)))) return true;
+    }
+    return within(o.raw('items'));
+  }
+
+  return within(schema);
+}
+
+/// What a value past TEL's limits on a whole value was wanted to be.
+const _wholeValueLimits =
+    'a value TEL can hold: at most ${BoundedTree.maxNodes} nodes, '
+    '${BoundedTree.maxDepth} levels and ${BoundedTree.maxCodePoints} '
+    'code points in all';
 
 /// The tool name [json] is, or null if it is none.
 ToolName? _toolName(Object? json) =>

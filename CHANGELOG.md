@@ -52,7 +52,8 @@
   `maxLength` gets 16,384, a list with no `maxItems` gets 100, so the model
   is shown them and the reader refuses past them. A schema stating a bound,
   choice or default past them, a floor above them, or an object inside the
-  input with more than 100 fields is refused when the tool is made or read.
+  input with more than 100 fields is refused when the tool is made or read,
+  as is a default past TEL's limits on a whole value.
   `argumentsFor` refuses a call past TEL's limits on a whole value (10,000
   nodes, 32 levels, 1,048,576 code points), which no schema states, with a
   `JsonFieldException` naming the field.

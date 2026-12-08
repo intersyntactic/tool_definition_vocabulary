@@ -45,7 +45,16 @@
 - Breaking: on checked_json ^0.6.0. A refusal names its field with
   checked_json's `FieldPath`, from the object read, so
   `JsonFieldException.path` replaces `field`.
-- On is_model_vocabulary ^0.7.0 and is_tool_expression_vocabulary ^0.1.0.
+- On is_model_vocabulary ^0.7.0 and is_tool_expression_vocabulary ^0.2.0,
+  whose values are capped: a text at 16,384 code points, a list or record at
+  100, a whole value at 10,000 nodes, 32 levels and 1,048,576 code points.
+- A `OneActionTool` refuses, when made and read, a schema bound TEL can't
+  hold: a `maxLength` over 16,384, a `maxItems` over 100, or an object
+  inside the input with more than 100 fields. `argumentsFor` refuses a call
+  past a limit no schema states, such as an unbounded string's length or a
+  whole value's size, with a `JsonFieldException` naming the field.
+- `Schema.string`'s refusals count in code points, as it always measured,
+  not "characters". `AirlockProgramName` counts its 64 in code points.
 - `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader
   of proposals, such as the airlock's, that refuses a tool whose proposal
   reads nothing from a call and that the reader would refuse, so a bad tool

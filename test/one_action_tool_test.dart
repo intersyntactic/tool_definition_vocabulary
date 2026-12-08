@@ -90,8 +90,8 @@ void main() {
       expect(
         tool.argumentsFor(sent({'document': 'toolu_01', 'handle': 'C3'})),
         {
-          ParameterName.of('document'): const Text('toolu_01'),
-          ParameterName.of('handle'): const Text('C3'),
+          ParameterName.of('document'): Text('toolu_01'),
+          ParameterName.of('handle'): Text('C3'),
         },
       );
     });
@@ -129,19 +129,58 @@ void main() {
           ParameterName.of('at'): RecordValue({
             RecordKey.of('line'): WholeNumber.of(3),
           }),
-          ParameterName.of('tags'): ListValue([const Text('a')]),
+          ParameterName.of('tags'): ListValue([Text('a')]),
         },
       );
     });
 
-    test('hold a list of any length, as TEL values have no cap', () {
+    group('are refused past a limit of TEL that no schema states', () {
+      Matcher refusedAt(String field) => throwsA(
+        isA<JsonFieldException>().having((e) => '${e.path}', 'path', field),
+      );
       final tags = withInput(
         Input.field(Field('tags', Schema.list(Schema.string()))),
         parameter('tags'),
       );
-      final many = [for (var i = 0; i < 101; i++) '$i'];
-      expect(tags.argumentsFor(sent({'tags': many})), {
-        ParameterName.of('tags'): ListValue([for (final s in many) Text(s)]),
+
+      test('a list of up to ${ListValue.maxItems} is held', () {
+        final most = [for (var i = 0; i < ListValue.maxItems; i++) '$i'];
+        expect(tags.argumentsFor(sent({'tags': most})), {
+          ParameterName.of('tags'): ListValue([for (final s in most) Text(s)]),
+        });
+      });
+      test('a longer list, naming the field', () {
+        final over = [for (var i = 0; i <= ListValue.maxItems; i++) '$i'];
+        expect(
+          () => tags.argumentsFor(sent({'tags': over})),
+          refusedAt('tags'),
+        );
+      });
+      test('an unbounded string over ${Text.maxLength} code points', () {
+        final note = withInput(
+          Input.field(Field('note', Schema.string())),
+          parameter('note'),
+        );
+        expect(
+          note.argumentsFor(sent({'note': 'é' * Text.maxLength})),
+          hasLength(1),
+        );
+        expect(
+          () => note.argumentsFor(sent({'note': 'é' * (Text.maxLength + 1)})),
+          refusedAt('note'),
+        );
+      });
+      test('a value over the code points one tree may hold', () {
+        // Each string, and the list's length, is within its own cap; the
+        // code points together are not.
+        final long = 'a' * Text.maxLength;
+        final count = BoundedTree.maxCodePoints ~/ long.length + 1;
+        expect(count, lessThanOrEqualTo(ListValue.maxItems));
+        final over = List.filled(count, long);
+        expect(
+          () => tags.argumentsFor(sent({'tags': over})),
+          refusedAt('tags'),
+        );
       });
     });
 
@@ -241,6 +280,81 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  group('a schema bound past what TEL can hold is refused', () {
+    Input<Object?> note(int maxLength) =>
+        Input.field(Field('note', Schema.string(maxLength: maxLength)));
+    Input<Object?> tags(int maxItems) => Input.field(
+      Field('tags', Schema.list(Schema.string(), maxItems: maxItems)),
+    );
+    Input<Object?> nestedFields(int n) => Input.field(
+      Field(
+        'at',
+        Schema.object(
+          Input.parse(
+            JsonObject.of({
+              'type': 'object',
+              'properties': {
+                for (var i = 0; i < n; i++) 'f$i': {'type': 'integer'},
+              },
+              'required': <String>[],
+              'additionalProperties': false,
+            }),
+          )!,
+        ),
+      ),
+    );
+
+    test('a maxLength over ${Text.maxLength} code points', () {
+      expect(withInput(note(Text.maxLength), text('x')).input, isNotNull);
+      expect(
+        () => withInput(note(Text.maxLength + 1), text('x')),
+        throwsArgumentError,
+      );
+    });
+    test('a maxItems over ${ListValue.maxItems}, at any depth', () {
+      expect(withInput(tags(ListValue.maxItems), text('x')).input, isNotNull);
+      expect(
+        () => withInput(tags(ListValue.maxItems + 1), text('x')),
+        throwsArgumentError,
+      );
+      expect(
+        () => withInput(
+          Input.field(Field('at', Schema.object(tags(ListValue.maxItems + 1)))),
+          text('x'),
+        ),
+        throwsArgumentError,
+      );
+    });
+    test('an object inside with over ${RecordValue.maxEntries} fields', () {
+      expect(
+        withInput(nestedFields(RecordValue.maxEntries), text('x')).input,
+        isNotNull,
+      );
+      expect(
+        () => withInput(nestedFields(RecordValue.maxEntries + 1), text('x')),
+        throwsArgumentError,
+      );
+    });
+    test('and read back from the wire as no tool, even written as 20001.0', () {
+      final good = listCaseFolder().toJson().asUncheckedMap();
+      Map<String, Object?> withNote(Object maxLength) => {
+        'type': 'object',
+        'properties': {
+          'note': {'type': 'string', 'maxLength': maxLength},
+        },
+        'required': <String>[],
+        'additionalProperties': false,
+      };
+      OneActionTool? read(Object maxLength) => OneActionTool.parse(
+        sent({...good, 'inputSchema': withNote(maxLength)}),
+        check: .none,
+      );
+      expect(read(Text.maxLength), isNotNull);
+      expect(read(Text.maxLength + 1), isNull);
+      expect(read(20001.0), isNull);
     });
   });
 

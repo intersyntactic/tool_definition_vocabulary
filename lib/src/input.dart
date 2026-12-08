@@ -357,7 +357,7 @@ final class Schema<T> {
   /// as a `Schema<Object?>` can still be asked for it.
   final Object? Function(Object? value, FieldPath at)? _write;
 
-  /// A string, [minLength] to [maxLength] characters long. An [ArgumentError]
+  /// A string, [minLength] to [maxLength] code points long. An [ArgumentError]
   /// for a negative bound, which JSON Schema has no meaning for.
   static Schema<String> string({int? minLength, int? maxLength}) {
     _count(minLength, 'minLength');
@@ -365,9 +365,9 @@ final class Schema<T> {
     _ordered(minLength, maxLength, 'maxLength');
     final wanted = switch ((minLength, maxLength)) {
       (null, null) => 'a string',
-      (final lo?, null) => 'a string of at least $lo ${_chars(lo)}',
-      (null, final hi?) => 'a string of at most $hi ${_chars(hi)}',
-      (final lo?, final hi?) => 'a string of $lo to $hi characters',
+      (final lo?, null) => 'a string of at least $lo ${_codePoints(lo)}',
+      (null, final hi?) => 'a string of at most $hi ${_codePoints(hi)}',
+      (final lo?, final hi?) => 'a string of $lo to $hi code points',
     };
     return Schema._(
       {'type': 'string', 'minLength': ?minLength, 'maxLength': ?maxLength},
@@ -640,6 +640,6 @@ String _ranged(String what, int? lo, int? hi) => switch ((lo, hi)) {
   (final lo?, final hi?) => '$what from $lo to $hi',
 };
 
-String _chars(int n) => n == 1 ? 'character' : 'characters';
+String _codePoints(int n) => n == 1 ? 'code point' : 'code points';
 
 String _items(int n) => n == 1 ? 'item' : 'items';

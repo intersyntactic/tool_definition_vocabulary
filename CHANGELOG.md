@@ -42,8 +42,27 @@
   reader meets the old spelling.
 - No longer depends on is_web_address_vocabulary or is_sign_in_vocabulary,
   and no longer re-exports `Origin`, `WebPath` or `SignIn`.
-- On checked_json ^0.5.0, is_model_vocabulary ^0.6.0 and
-  is_tool_expression_vocabulary ^0.1.0.
+- Breaking: on checked_json ^0.6.0. A refusal names its field with
+  checked_json's `FieldPath`, from the object read, so
+  `JsonFieldException.path` replaces `field`.
+- On is_model_vocabulary ^0.7.0 and is_tool_expression_vocabulary ^0.2.0,
+  whose values are capped: a text at 16,384 code points, a list or record at
+  100, a whole value at 10,000 nodes, 32 levels and 1,048,576 code points.
+- A `OneActionTool` writes TEL's ceilings into its schema: a string with no
+  `maxLength` gets 16,384, a list with no `maxItems` gets 100, so the model
+  is shown them and the reader refuses past them. A schema stating a bound,
+  choice or default past them, a floor above them, or an object inside the
+  input with more than 100 fields is refused when the tool is made or read,
+  as is a default past TEL's limits on a whole value.
+  `argumentsFor` refuses a call past TEL's limits on a whole value (10,000
+  nodes, 32 levels, 1,048,576 code points), which no schema states, with a
+  `JsonFieldException` naming the field.
+- `Input.parseWithin` reads a schema as `Input.parse` does, with ceilings on
+  every string and list.
+- `Schema.string`'s refusals count in code points, as it always measured,
+  not "characters". `AirlockProgramName` counts its 64 in code points.
+- A refusal that lists field names or choices writes each as JSON, so one
+  holding a control character can't put it raw into the message.
 - `OneActionTool.parse` takes a required `check`, a `ProposalCheck`: a reader
   of proposals, such as the airlock's, that refuses a tool whose proposal
   reads nothing from a call and that the reader would refuse, so a bad tool

@@ -22,7 +22,7 @@ void main() {
     expect(
       () => input.read(.of({'dry': 'yes', 'name': 'x', 'count': -1})),
       throwsA(
-        isA<JsonFieldException>().having((e) => e.field, 'field', 'count'),
+        isA<JsonFieldException>().having((e) => '${e.path}', 'path', 'count'),
       ),
     );
   });

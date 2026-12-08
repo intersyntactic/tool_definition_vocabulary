@@ -43,10 +43,11 @@ final class OneActionTool {
   /// the program's input.
   final Expression programInput;
 
-  /// The tool made in Dart, from the [input] its module built. An
-  /// [ArgumentError] when a field's name is not one TEL can hold, or
-  /// [programInput] refers to a field that some read of [input] gives no
-  /// value for.
+  /// The tool made in Dart, from the [input] its module built, with TEL's
+  /// ceilings written into its schema (see [_readWithinTel]). An
+  /// [ArgumentError] when a field's name, a bound or a default is not one
+  /// TEL can hold, or [programInput] refers to a field that some read of
+  /// [input] gives no value for.
   factory OneActionTool.of({
     required ToolName name,
     required String description,
@@ -62,8 +63,17 @@ final class OneActionTool {
             '1 to ${RecordKey.maxLength} inside an object',
       );
     }
-    // An Input's own schema is always one Input.parse reads.
-    final read = Input.parse(input.schema)!;
+    final read =
+        _readWithinTel(input.schema) ??
+        (throw ArgumentError.value(
+          input.schema,
+          'input',
+          'states a bound or default past what TEL can hold: '
+              '${Text.maxLength} code points in a string, '
+              '${ListValue.maxItems} items in a list, '
+              '${RecordValue.maxEntries} fields in an object inside, '
+              'and for a default, $_wholeValueLimits',
+        ));
     if (_unbound(programInput, read) case final field?) {
       throw ArgumentError.value(
         field,
@@ -83,14 +93,26 @@ final class OneActionTool {
 
   /// TEL's arguments for [call], to evaluate [programInput] with: each field
   /// [input] reads from it, defaults included, under its own name. A
-  /// [JsonFieldException] naming the field when [input] refuses [call].
+  /// [JsonFieldException] naming the field when [input] refuses [call], or
+  /// when its value is past a limit of TEL's on a whole value, which no
+  /// schema states: 10,000 nodes, 32 levels, 1,048,576 code points.
   Map<ParameterName, Value> argumentsFor(JsonObject call) {
-    final read = input.read(call);
     // Every field name passed _nameTelCannotHold when this tool was made, and
-    // input refuses a value whose keys or numbers its schema doesn't allow.
+    // input, holding TEL's ceilings, refuses a string, list or number past
+    // them; only a whole value's size is left for Value.fromJson to refuse.
+    final read = input.read(call);
+    Value value(String name) {
+      try {
+        return Value.fromJson(read.raw(name));
+      } on FormatException {
+        // TEL's own message is not passed on: its pointer quotes the call's
+        // keys unescaped.
+        throw JsonFieldException.at(call.path.named(name), _wholeValueLimits);
+      }
+    }
+
     return Map.unmodifiable({
-      for (final name in read.keys)
-        ParameterName.of(name): Value.fromJson(read.raw(name)),
+      for (final name in read.keys) ParameterName.of(name): value(name),
     });
   }
 
@@ -105,7 +127,7 @@ final class OneActionTool {
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
-      Input.parse(schema),
+      _readWithinTel(schema),
       _proposal(json.raw('steps')),
     )) {
       (
@@ -226,6 +248,50 @@ String? _nameTelCannotHold(JsonObject schema) {
   return within(schema, true);
 }
 
+/// The input [schema] describes with TEL's ceilings written in, so the
+/// schema the model is shown and the reader of its calls hold no string,
+/// list or nested object TEL can't: null when a bound, choice or default it
+/// states is past them. The input's own fields are each an argument, not
+/// one record, so their count has no such cap.
+Input<JsonObject>? _readWithinTel(JsonObject schema) {
+  final read = Input.parseWithin(
+    schema,
+    mostCodePoints: Text.maxLength,
+    mostItems: ListValue.maxItems,
+    mostFieldsInside: RecordValue.maxEntries,
+  );
+  return read == null || _defaultTelCannotHold(read.schema) ? null : read;
+}
+
+/// Whether a default anywhere in [schema] is past TEL's limits on a whole
+/// value, which the ceilings on each string and list can't see: such a
+/// default would be refused on every call that leaves its field out.
+bool _defaultTelCannotHold(JsonObject schema) {
+  bool within(Object? json) {
+    final o = JsonObject.parse(json);
+    if (o == null) return false;
+    if (o.has('default')) {
+      try {
+        Value.fromJson(o.raw('default'));
+      } on FormatException {
+        return true;
+      }
+    }
+    if (JsonObject.parse(o.raw('properties')) case final properties?) {
+      if (properties.keys.any((k) => within(properties.raw(k)))) return true;
+    }
+    return within(o.raw('items'));
+  }
+
+  return within(schema);
+}
+
+/// What a value past TEL's limits on a whole value was wanted to be.
+const _wholeValueLimits =
+    'a value TEL can hold: at most ${BoundedTree.maxNodes} nodes, '
+    '${BoundedTree.maxDepth} levels and ${BoundedTree.maxCodePoints} '
+    'code points in all';
+
 /// The tool name [json] is, or null if it is none.
 ToolName? _toolName(Object? json) =>
     json is String ? ToolName.parse(json) : null;
@@ -242,9 +308,9 @@ final class AirlockProgramName {
 
   /// [raw] as a program name; null unless it is lower-case letters and
   /// digits in hyphen-joined words, starting with a letter, at most 64
-  /// characters.
+  /// code points.
   static AirlockProgramName? parse(String raw) =>
-      raw.length <= 64 && _shape.hasMatch(raw)
+      raw.runes.length <= 64 && _shape.hasMatch(raw)
       ? AirlockProgramName._(raw)
       : null;
 

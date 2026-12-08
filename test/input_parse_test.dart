@@ -317,7 +317,27 @@ void main() {
     final given = [Mode.list];
     final input = Input.field(Field('mode', Schema.choice(given)));
     given.add(Mode.stage);
-    expect(outcome(input, .of({'mode': 'stage'})), ('mode', 'one of list'));
+    expect(outcome(input, .of({'mode': 'stage'})), ('mode', 'one of "list"'));
+  });
+
+  test('a refusal writes the names and choices it lists as JSON', () {
+    final schema = JsonObject.of({
+      'type': 'object',
+      'properties': {
+        'a\nb': {
+          'type': 'string',
+          'enum': ['x\ty'],
+        },
+      },
+      'required': <String>[],
+      'additionalProperties': false,
+    });
+    final input = Input.parse(schema)!;
+    expect(outcome(input, .of({'c': 1})), ('c', r'one of "a\nb"'));
+    expect(outcome(input, .of({'a\nb': 'z'})), (
+      r'"a\u000ab"',
+      r'one of "x\ty"',
+    ));
   });
 
   group('a default whose type is inferred wider than its schema', () {

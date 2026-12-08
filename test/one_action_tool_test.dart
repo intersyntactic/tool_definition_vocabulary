@@ -134,7 +134,7 @@ void main() {
       );
     });
 
-    group('are refused past a limit of TEL that no schema states', () {
+    group("are refused past TEL's limits, naming the field", () {
       Matcher refusedAt(String field) => throwsA(
         isA<JsonFieldException>().having((e) => '${e.path}', 'path', field),
       );
@@ -338,6 +338,84 @@ void main() {
         throwsArgumentError,
       );
     });
+    test('a floor above the ceiling TEL gives an unbounded string or list', () {
+      expect(
+        () => withInput(
+          Input.field(
+            Field('note', Schema.string(minLength: Text.maxLength + 1)),
+          ),
+          text('x'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => withInput(
+          Input.field(
+            Field(
+              'tags',
+              Schema.list(Schema.string(), minItems: ListValue.maxItems + 1),
+            ),
+          ),
+          text('x'),
+        ),
+        throwsArgumentError,
+      );
+    });
+    test('a default past a ceiling, at the top or inside an object', () {
+      final long = 'é' * (Text.maxLength + 1);
+      expect(
+        () => withInput(
+          Input.field(Field.orDefault('note', Schema.string(), long)),
+          text('x'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => withInput(
+          Input.field(
+            Field(
+              'at',
+              Schema.object(
+                Input.field(Field.orDefault('note', Schema.string(), long)),
+              ),
+            ),
+          ),
+          text('x'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        withInput(
+          Input.field(
+            Field.orDefault('note', Schema.string(), 'é' * Text.maxLength),
+          ),
+          parameter('note'),
+        ).argumentsFor(.of({})),
+        hasLength(1),
+      );
+    });
+    test('a choice over ${Text.maxLength} code points', () {
+      final long = 'a' * (Text.maxLength + 1);
+      final schema = {
+        'type': 'object',
+        'properties': {
+          'mode': {
+            'type': 'string',
+            'enum': ['short', long],
+          },
+        },
+        'required': <String>[],
+        'additionalProperties': false,
+      };
+      final good = listCaseFolder().toJson().asUncheckedMap();
+      expect(
+        OneActionTool.parse(
+          sent({...good, 'inputSchema': schema}),
+          check: .none,
+        ),
+        isNull,
+      );
+    });
     test('and read back from the wire as no tool, even written as 20001.0', () {
       final good = listCaseFolder().toJson().asUncheckedMap();
       Map<String, Object?> withNote(Object maxLength) => {
@@ -356,6 +434,25 @@ void main() {
       expect(read(Text.maxLength + 1), isNull);
       expect(read(20001.0), isNull);
     });
+  });
+
+  test("the schema the model is offered states TEL's ceilings", () {
+    final tool = withInput(
+      Input.fields2(
+        Field('note', Schema.string()),
+        Field('tags', Schema.list(Schema.string(maxLength: 8))),
+        (a, b) => (a, b),
+      ),
+      text('x'),
+    );
+    expect(
+      jsonEncode(tool.offered.inputSchema),
+      '{"type":"object","properties":{'
+      '"note":{"type":"string","maxLength":${Text.maxLength}},'
+      '"tags":{"type":"array","items":{"type":"string","maxLength":8},'
+      '"maxItems":${ListValue.maxItems}}},'
+      '"required":["note","tags"],"additionalProperties":false}',
+    );
   });
 
   test('what the model is offered is the name, description and schema', () {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:checked_json/checked_json.dart';
 import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'
     show WholeNumber;
@@ -63,7 +65,7 @@ final class Input<I> {
           at.named(k),
           _fields.isEmpty
               ? 'a field here, which takes none'
-              : 'one of ${_fields.map((f) => f.name).join(', ')}',
+              : 'one of ${_fields.map((f) => jsonEncode(f.name)).join(', ')}',
         );
       }
     }
@@ -113,6 +115,68 @@ final class Input<I> {
       fields,
       (read) => JsonObject.of({for (final f in fields) f.name: ?read(f)}),
     );
+  }
+
+  /// The input [schema] describes, read as [parse] reads it after every
+  /// string without choices is given a `maxLength` of [mostCodePoints] and
+  /// every list a `maxItems` of [mostItems] where it states none. Null when
+  /// [parse] would be, when a bound it states is past these, when a choice
+  /// is longer than [mostCodePoints], or when an object inside it has more
+  /// than [mostFieldsInside] fields. So a floor above a ceiling, or a default
+  /// the ceilings refuse, is refused as [parse] refuses either.
+  static Input<JsonObject>? parseWithin(
+    JsonObject schema, {
+    required int mostCodePoints,
+    required int mostItems,
+    required int mostFieldsInside,
+  }) {
+    var fits = true;
+    // A ceiling as [schema] states it, or [most] when it states none; [fits]
+    // turns false for one past [most].
+    int ceiling(JsonObject o, String key, int most) {
+      if (!o.has(key)) return most;
+      final stated = wholeNumber(o.raw(key));
+      if (stated == null || stated > most) fits = false;
+      return stated ?? most;
+    }
+
+    Object? capped(Object? node, {required bool inside}) {
+      final o = JsonObject.parse(node);
+      if (o == null) return node;
+      final copy = {for (final k in o.keys) k: o.raw(k)};
+      switch (_JsonType.of(o)) {
+        case _JsonType.string when o.has('enum'):
+          if (o.raw('enum') case final List<Object?> choices
+              when choices.any(
+                (c) => c is String && c.runes.length > mostCodePoints,
+              )) {
+            fits = false;
+          }
+        case _JsonType.string:
+          copy['maxLength'] = ceiling(o, 'maxLength', mostCodePoints);
+        case _JsonType.array:
+          copy['maxItems'] = ceiling(o, 'maxItems', mostItems);
+          if (o.has('items')) {
+            copy['items'] = capped(o.raw('items'), inside: true);
+          }
+        case _JsonType.object:
+          if (JsonObject.parse(o.raw('properties')) case final properties?) {
+            if (inside && properties.length > mostFieldsInside) fits = false;
+            copy['properties'] = {
+              for (final name in properties.keys)
+                name: capped(properties.raw(name), inside: true),
+            };
+          }
+        case _JsonType.integer || _JsonType.boolean || null:
+          break;
+      }
+      return copy;
+    }
+
+    final within = JsonObject.parse(
+      capped(schema.asUncheckedMap(), inside: false),
+    );
+    return fits && within != null ? parse(within) : null;
   }
 
   /// An object with no fields, for a tool that takes nothing.
@@ -422,7 +486,10 @@ final class Schema<T> {
     // if the caller's list changes.
     if (values.isEmpty) throw ArgumentError.value(values, 'values', 'is empty');
     final choices = List<T>.unmodifiable(values);
-    final wanted = 'one of ${choices.map(name).join(', ')}';
+    // Each choice written as JSON, so one holding a control character can't
+    // put it raw into a refusal.
+    final wanted =
+        'one of ${choices.map((e) => jsonEncode(name(e))).join(', ')}';
     return Schema._(
       {
         'type': 'string',

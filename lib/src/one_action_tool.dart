@@ -43,8 +43,9 @@ final class OneActionTool {
   /// the program's input.
   final Expression programInput;
 
-  /// The tool made in Dart, from the [input] its module built. An
-  /// [ArgumentError] when a field's name or a bound of its schema is not one
+  /// The tool made in Dart, from the [input] its module built, with TEL's
+  /// ceilings written into its schema (see [_readWithinTel]). An
+  /// [ArgumentError] when a field's name, a bound or a default is not one
   /// TEL can hold, or [programInput] refers to a field that some read of
   /// [input] gives no value for.
   factory OneActionTool.of({
@@ -62,11 +63,16 @@ final class OneActionTool {
             '1 to ${RecordKey.maxLength} inside an object',
       );
     }
-    if (_boundTelCannotHold(input.schema) case final bound?) {
-      throw ArgumentError.value(bound, 'input', 'is past what TEL can hold');
-    }
-    // An Input's own schema is always one Input.parse reads.
-    final read = Input.parse(input.schema)!;
+    final read =
+        _readWithinTel(input.schema) ??
+        (throw ArgumentError.value(
+          input.schema,
+          'input',
+          'states a bound or default past what TEL can hold: '
+              '${Text.maxLength} code points in a string, '
+              '${ListValue.maxItems} items in a list, '
+              '${RecordValue.maxEntries} fields in an object inside',
+        ));
     if (_unbound(programInput, read) case final field?) {
       throw ArgumentError.value(
         field,
@@ -87,12 +93,13 @@ final class OneActionTool {
   /// TEL's arguments for [call], to evaluate [programInput] with: each field
   /// [input] reads from it, defaults included, under its own name. A
   /// [JsonFieldException] naming the field when [input] refuses [call], or
-  /// when its value is past a limit of TEL's that no schema states, such as
-  /// an unbounded string's length or a whole value's size.
+  /// when its value is past a limit of TEL's on a whole value, which no
+  /// schema states: 10,000 nodes, 32 levels, 1,048,576 code points.
   Map<ParameterName, Value> argumentsFor(JsonObject call) {
-    final read = input.read(call);
     // Every field name passed _nameTelCannotHold when this tool was made, and
-    // input refuses a value whose keys or numbers its schema doesn't allow.
+    // input, holding TEL's ceilings, refuses a string, list or number past
+    // them; only a whole value's size is left for Value.fromJson to refuse.
+    final read = input.read(call);
     Value value(String name) {
       try {
         return Value.fromJson(read.raw(name));
@@ -116,15 +123,11 @@ final class OneActionTool {
       return null;
     }
     final schema = JsonObject.parse(json.raw('inputSchema'));
-    if (schema == null ||
-        _nameTelCannotHold(schema) != null ||
-        _boundTelCannotHold(schema) != null) {
-      return null;
-    }
+    if (schema == null || _nameTelCannotHold(schema) != null) return null;
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
-      Input.parse(schema),
+      _readWithinTel(schema),
       _proposal(json.raw('steps')),
     )) {
       (
@@ -245,38 +248,17 @@ String? _nameTelCannotHold(JsonObject schema) {
   return within(schema, true);
 }
 
-/// The first bound in [schema] past what TEL can hold, as a phrase, or null:
-/// a `maxLength` over [Text.maxLength], a `maxItems` over
-/// [ListValue.maxItems], or an object inside the input with more than
-/// [RecordValue.maxEntries] fields. The input's own fields are each an
-/// argument, not one record, so they have no such cap.
-String? _boundTelCannotHold(JsonObject schema) {
-  // Read as Input.parse reads a bound, so 20000.0 counts as 20000.
-  String? over(JsonObject o, String key, int most) =>
-      switch (wholeNumber(o.raw(key))) {
-        final n? when n > most => '$key $n over $most',
-        _ => null,
-      };
-
-  String? within(Object? json, bool top) {
-    final o = JsonObject.parse(json);
-    if (o == null) return null;
-    if (over(o, 'maxLength', Text.maxLength) case final bad?) return bad;
-    if (over(o, 'maxItems', ListValue.maxItems) case final bad?) return bad;
-    if (JsonObject.parse(o.raw('properties')) case final properties?) {
-      if (!top && properties.length > RecordValue.maxEntries) {
-        return '${properties.length} fields in an object, '
-            'over ${RecordValue.maxEntries}';
-      }
-      for (final name in properties.keys) {
-        if (within(properties.raw(name), false) case final bad?) return bad;
-      }
-    }
-    return within(o.raw('items'), false);
-  }
-
-  return within(schema, true);
-}
+/// The input [schema] describes with TEL's ceilings written in, so the
+/// schema the model is shown and the reader of its calls hold no string,
+/// list or nested object TEL can't: null when a bound, choice or default it
+/// states is past them. The input's own fields are each an argument, not
+/// one record, so their count has no such cap.
+Input<JsonObject>? _readWithinTel(JsonObject schema) => Input.parseWithin(
+  schema,
+  mostCodePoints: Text.maxLength,
+  mostItems: ListValue.maxItems,
+  mostFieldsInside: RecordValue.maxEntries,
+);
 
 /// The tool name [json] is, or null if it is none.
 ToolName? _toolName(Object? json) =>

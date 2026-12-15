@@ -37,11 +37,14 @@ const _allowedSdk = {
   'dart:typed_data',
 };
 
-/// The only packages this one may need at run time: checked_json and
-/// vocabularies, each named, so admitting one is a reviewed change rather
-/// than a suffix that matches.
+/// The only packages this one may need at run time: checked_json,
+/// vocabularies, and the leaf type packages a vocabulary may use, each
+/// named, so admitting one is a reviewed change rather than a suffix that
+/// matches.
 const _allowedPackages = {
   'checked_json',
+  'is_content_id',
+  'is_shapes',
   'is_model_vocabulary',
   'is_outcome_vocabulary',
   'is_tool_expression_vocabulary',

@@ -71,8 +71,9 @@ so the rules the model is told are the rules it is held to.
   arguments, and reads the answer with that kind's own reader. `argumentsFor(call)`
   reads a call through the tool's `Input` and gives those arguments, defaults
   included. Each parameter the expression refers to is a field every read
-  gives a value for, and each field name is one TEL can hold: 1 to 30 code
-  points at the top, 1 to 64 inside an object. Unlike
+  gives a value for, and each field name is one TEL can hold: 1 to 30
+  characters (grapheme clusters, at most 120 code points) at the top, 1 to
+  64 (at most 256 code points) inside an object. Unlike
   `ToolSpec`, it carries no Dart function, output or `concurrent` flag:
   the airlock decides every effect.
 - `Field<T>`: a name, a `Schema<T>` and a description. Required as made;

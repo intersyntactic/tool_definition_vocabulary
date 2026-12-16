@@ -57,8 +57,9 @@ final class OneActionTool {
       throw ArgumentError.value(
         field,
         'input',
-        'names a field TEL cannot hold: 1 to 30 code points at the top, '
-            '1 to ${RecordKey.maxLength} inside an object',
+        'names a field TEL cannot hold: at the top, a name that '
+            '${ParameterName.limits}; inside an object, one that '
+            '${RecordKey.limits}',
       );
     }
     final read =
@@ -101,7 +102,7 @@ final class OneActionTool {
     final read = input.read(call);
     Value value(String name) {
       try {
-        return Value.fromJson(read.raw(name));
+        return Value.fromJson(JsonValue.parse(read.raw(name)));
       } on FormatException {
         // TEL's own message is not passed on: its pointer quotes the call's
         // keys unescaped.
@@ -197,7 +198,7 @@ final class ProposalCheck {
 /// The expression [json] spells, or null when TEL refuses it.
 Expression? _expression(Object? json) {
   try {
-    return parseDecoded(json);
+    return parseDecoded(JsonValue.parse(json));
   } on FormatException {
     return null;
   }
@@ -213,6 +214,11 @@ Iterable<String> _parameters(Expression expression) => switch (expression) {
     ..._parameters(suffix),
   ],
   ListOf(:final items) => items.expand(_parameters),
+  If(:final condition, :final then, :final otherwise) => [
+    ..._parameters(condition),
+    ..._parameters(then),
+    ..._parameters(otherwise),
+  ],
   RecordOf(:final entries) => entries.values.expand(_parameters),
 };
 
@@ -269,7 +275,7 @@ bool _defaultTelCannotHold(JsonObject schema) {
     if (o == null) return false;
     if (o.has('default')) {
       try {
-        Value.fromJson(o.raw('default'));
+        Value.fromJson(o.value('default'));
       } on FormatException {
         return true;
       }

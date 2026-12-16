@@ -250,6 +250,29 @@ void main() {
         throwsArgumentError,
       );
     });
+    test('inside an if, in any of its three operands', () {
+      for (final (condition, then, otherwise) in [
+        (parameter('n'), text('a'), text('b')),
+        (
+          EndsWith(text: text('a'), suffix: text('a')),
+          parameter('n'),
+          text('b'),
+        ),
+        (
+          EndsWith(text: text('a'), suffix: text('a')),
+          text('a'),
+          parameter('n'),
+        ),
+      ]) {
+        expect(
+          () => withInput(
+            optional,
+            If(condition: condition, then: then, otherwise: otherwise),
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
     test('inside a list or a record', () {
       expect(
         () => withInput(optional, ListOf(items: [text('a'), parameter('n')])),
@@ -274,7 +297,7 @@ void main() {
   group('a field name TEL cannot hold is refused', () {
     final long31 = 'a' * 31;
     final long65 = 'b' * 65;
-    test('over 30 code points at the top', () {
+    test('over ${ParameterName.maxGraphemeClusters} characters at the top', () {
       expect(
         () => withInput(Input.field(Field(long31, Schema.string())), text('x')),
         throwsArgumentError,
@@ -287,13 +310,19 @@ void main() {
         isNotNull,
       );
     });
-    test('over ${RecordKey.maxLength} code points inside an object', () {
-      Input<Object?> nested(String name) => Input.field(
-        Field('at', Schema.object(Input.field(Field(name, Schema.integer())))),
-      );
-      expect(() => withInput(nested(long65), text('x')), throwsArgumentError);
-      expect(withInput(nested('b' * 64), text('x')).input, isNotNull);
-    });
+    test(
+      'over ${RecordKey.maxGraphemeClusters} characters inside an object',
+      () {
+        Input<Object?> nested(String name) => Input.field(
+          Field(
+            'at',
+            Schema.object(Input.field(Field(name, Schema.integer()))),
+          ),
+        );
+        expect(() => withInput(nested(long65), text('x')), throwsArgumentError);
+        expect(withInput(nested('b' * 64), text('x')).input, isNotNull);
+      },
+    );
     test('and read back from the wire as no tool', () {
       final good = listCaseFolder().toJson().asUncheckedMap();
       final schema = {

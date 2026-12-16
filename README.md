@@ -22,8 +22,8 @@ final closeIssue = ToolSpec<CloseIssue, String>(
   name: ToolName.of('issue_close'),
   description: 'Close an issue, saying why.',
   input: .fields2(
-    Field('number', .integer(minimum: 1), description: 'The issue.'),
-    Field('comment', .string(minLength: 1), description: 'Why it closes.'),
+    Field(VouchedText('number'), .integer(minimum: 1), description: 'The issue.'),
+    Field(VouchedText('comment'), .string(minLength: 1), description: 'Why it closes.'),
     CloseIssue.new,
   ),
   output: .text,
@@ -31,8 +31,17 @@ final closeIssue = ToolSpec<CloseIssue, String>(
 ```
 
 The model is shown `minimum: 1` and `minLength: 1`, and the reader refuses
-`{"number": 0}` with "`number` is not an integer from 1": one description,
-so the rules the model is told are the rules it is held to.
+`{"number": 0}` with "`number` is not an integer of at least 1": one
+description, so the rules the model is told are the rules it is held to.
+
+A refusal names the schema's own fields and states its bounds, never text
+the model wrote. A field's name is a `VouchedText` from checked_json, written
+in the code (`VouchedText('number')`) or read from a schema someone vouched
+for. A key the model sent that the schema lacks is named by its position
+(`{0}`). Keys are written sorted, as checked_json writes every object, so
+the model sees a schema's fields in name order. `required` is sorted too,
+and a call's fields are read in name order, so the same field is refused
+first however the fields were declared.
 
 ## What is here
 
@@ -56,7 +65,8 @@ so the rules the model is told are the rules it is held to.
   decoders.
 - `Input.parse(schema)`: the `Input` a schema describes, read back from the
   JSON Schema that `Input.schema` writes, for a tool sent as data rather
-  than as Dart. It accepts and refuses what the writer's `Input` does, names
+  than as Dart. The schema is a `VouchedJsonValue`: its caller's claim,
+  made where the author is known, that the model wrote none of it. It accepts and refuses what the writer's `Input` does, names
   the same field when it refuses, and reads a call as a `JsonObject`: a
   default in place of an absent field, nothing for an absent optional one.
   A schema an `Input` does not write gives null, never a best guess.
@@ -75,7 +85,9 @@ so the rules the model is told are the rules it is held to.
   characters (grapheme clusters, at most 120 code points) at the top, 1 to
   64 (at most 256 code points) inside an object. Unlike
   `ToolSpec`, it carries no Dart function, output or `concurrent` flag:
-  the airlock decides every effect.
+  the airlock decides every effect. `OneActionTool.parse` takes the tool as
+  a `VouchedJsonValue`, vouched for where its author is known, such as a
+  verified logbook entry, since the tool cannot vouch for itself.
 - `Field<T>`: a name, a `Schema<T>` and a description. Required as made;
   `Field.optional` reads an absent or null field as null, and
   `Field.orDefault` reads it as a value the schema also shows the model as

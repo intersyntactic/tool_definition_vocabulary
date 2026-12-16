@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0
+
+- Breaking: checked_json ^0.7.4, is_model_vocabulary ^0.8.0,
+  is_tool_expression_vocabulary ^0.3.0 and Dart ^3.14.0.
+- Breaking: a refusal names only text the model didn't write. A `Field`'s
+  name is a `VouchedText` (`Field(VouchedText('query'), …)`), and
+  `Input.parse`, `Input.parseWithin` and `OneActionTool.parse` take a
+  `VouchedJsonValue`, which their caller vouches for where it knows the
+  author. A key the model sent that the schema lacks is refused by its
+  position (`{0}`), with the schema's field names listed, sorted.
+- Refusals state bounds in checked_json's words: `an integer of at least 1`,
+  `an integer from 1 to 10`, `a string of 1 to 4 code points`, `a list of
+  at most 100 items`, and choices escaped as `one of "a\u000ab"`.
+- Keys are written sorted (RFC 8785), so the model sees a schema's
+  properties in name order. `required` is written sorted as well, and a
+  call's fields are read in name order, so an `Input` and the same schema
+  read back refuse the same field first.
+- A parameter inside TEL's new `If`, in any of its operands, must be bound
+  like any other. A field name TEL can't hold is now counted in grapheme
+  clusters: 30 at the top (at most 120 code points), 64 inside (at most
+  256).
+- `Input.vouchedSchema`, and `JsonValue`, `VouchedJsonValue` and
+  `VouchedText` are exported.
+
 ## 0.12.0
 
 - Breaking: `AirlockProgramName` is `ActionName`, the wire tag of a kind of

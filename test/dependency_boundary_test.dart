@@ -48,6 +48,10 @@ const _allowedPackages = {
   'is_model_vocabulary',
   'is_outcome_vocabulary',
   'is_tool_expression_vocabulary',
+  // checked_json's annotations (@mustBeConst), with no code that runs.
+  'meta',
+  // TEL's count of grapheme clusters in a name: text, with no effects.
+  'is_unicode_text',
 };
 
 bool _allowed(String target) {

@@ -20,7 +20,12 @@ import 'src/output.dart';
 // that depends on this one alone can name them. Only these: the rest of
 // each package is not this library's to hand on.
 export 'package:checked_json/checked_json.dart'
-    show JsonFieldException, JsonObject;
+    show
+        JsonFieldException,
+        JsonObject,
+        JsonValue,
+        VouchedJsonValue,
+        VouchedText;
 export 'package:is_model_vocabulary/is_model_vocabulary.dart'
     show OfferedTool, ToolName;
 export 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'

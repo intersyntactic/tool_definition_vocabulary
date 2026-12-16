@@ -63,13 +63,12 @@ so the rules the model is told are the rules it is held to.
 - `OneActionTool`: a tool sent as data whose steps are one proposed action.
   On the wire it is `name`, `description`, `inputSchema` and `steps`, one
   JSON spelling per tool, where `steps` is
-  `["propose", <program>, <expression>]`. The program is an
-  `AirlockProgramName`, named as the airlock names it, and the expression
-  is TEL's, from is_tool_expression_vocabulary, whose answer is that
-  program's input as the airlock writes it in a proposal. This package
-  neither evaluates nor knows a program: whoever runs the tool evaluates
-  the expression with TEL, the call's fields as its arguments, and the
-  airlock reads the answer with the program's own reader. `argumentsFor(call)`
+  `["propose", <action>, <expression>]`. The action is an `ActionName`,
+  the wire tag of a kind of action such as `fetch`, and the expression is
+  TEL's, from is_tool_expression_vocabulary, whose answer is that action's
+  input. This package neither evaluates nor knows an action: whoever runs
+  the tool evaluates the expression with TEL, the call's fields as its
+  arguments, and reads the answer with that kind's own reader. `argumentsFor(call)`
   reads a call through the tool's `Input` and gives those arguments, defaults
   included. Each parameter the expression refers to is a field every read
   gives a value for, and each field name is one TEL can hold: 1 to 30 code

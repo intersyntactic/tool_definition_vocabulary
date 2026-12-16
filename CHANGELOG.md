@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Breaking: `AirlockProgramName` is `ActionName`, the wire tag of a kind of
+  action, since the agent's kinds of action are no longer called programs.
+  `OneActionTool.program` and `programInput` are `action` and `actionInput`,
+  in `OneActionTool.of` too, and `ProposalCheck`'s callback takes an
+  `ActionName`. The wire is unchanged: `["propose", <action>, <expression>]`.
+
 ## 0.11.0
 
 - Breaking: a tool's JSON Schema is written and read under `inputSchema`, the

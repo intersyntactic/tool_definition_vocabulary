@@ -15,7 +15,7 @@ Expression record(Map<String, Expression> entries) => RecordOf(
 );
 
 void main() {
-  final fetch = AirlockProgramName.parse('fetch')!;
+  final fetch = ActionName.parse('fetch')!;
   final listing = record({
     'origin': text('https://graph.microsoft.com'),
     'path': text('/v1.0/drives/b!xyz/items/01abc/children'),
@@ -26,8 +26,8 @@ void main() {
     name: ToolName.of('list'),
     description: 'Lists the case folder.',
     input: Input.none,
-    program: fetch,
-    programInput: listing,
+    action: fetch,
+    actionInput: listing,
   );
 
   final readPart = Input.fields2(
@@ -39,26 +39,26 @@ void main() {
     name: ToolName.of('read_document_part'),
     description: 'Reads one part of a fetched Word document.',
     input: readPart,
-    program: AirlockProgramName.parse('read-document-part')!,
-    programInput: record({
+    action: ActionName.parse('read-document-part')!,
+    actionInput: record({
       'document': parameter('document'),
       'part': Lower(text: parameter('handle')),
     }),
   );
 
-  OneActionTool withInput(Input<Object?> input, Expression programInput) => .of(
+  OneActionTool withInput(Input<Object?> input, Expression actionInput) => .of(
     name: ToolName.of('t'),
     description: 'd',
     input: input,
-    program: fetch,
-    programInput: programInput,
+    action: fetch,
+    actionInput: actionInput,
   );
 
   const schemaNone =
       '{"type":"object","properties":{},"required":[],'
       '"additionalProperties":false}';
 
-  test("steps are one propose of a program and TEL's expression", () {
+  test("steps are one propose of an action and TEL's expression", () {
     expect(
       jsonEncode(listCaseFolder().toJson()),
       '{"name":"list","description":"Lists the case folder.",'
@@ -75,7 +75,7 @@ void main() {
       final wire = tool.toJson();
       final read = OneActionTool.parse(sent(wire), check: .none);
       expect(read, isNotNull);
-      expect(read!.programInput, tool.programInput);
+      expect(read!.actionInput, tool.actionInput);
       expect(jsonEncode(read.toJson()), jsonEncode(wire));
     }
   });
@@ -265,7 +265,7 @@ void main() {
         withInput(
           Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
           ListOf(items: [parameter('n')]),
-        ).programInput,
+        ).actionInput,
         isA<ListOf>(),
       );
     });
@@ -553,8 +553,8 @@ void main() {
         'input_schema': good['inputSchema'],
       },
       'steps that are not a propose': withSteps(['fail', 'fetch', 'x']),
-      'a program name with capitals': withSteps(['propose', 'Fetch', 'x']),
-      'a program name with a space': withSteps(['propose', 'read file', 'x']),
+      'an action name with capitals': withSteps(['propose', 'Fetch', 'x']),
+      'an action name with a space': withSteps(['propose', 'read file', 'x']),
       'a propose of two expressions': withSteps(['propose', 'fetch', 'x', 'y']),
       'a reference to a field the input lacks': withSteps(
         proposing(ref('path')),
@@ -592,11 +592,11 @@ void main() {
         '"steps":["propose","fetch",{"recordOf":{"entries":{'
         '"origin":"ftp://a.example","path":"/v1/../admin",'
         '"signIn":"Cam-Bot","keep":"text"}}}]}';
-    final seen = <(AirlockProgramName, Expression)>[];
+    final seen = <(ActionName, Expression)>[];
     // Accepts only a literal https origin, standing in for the airlock's
     // reader of what TEL works the expression out to.
-    final httpsOnly = ProposalCheck((program, input) {
-      seen.add((program, input));
+    final httpsOnly = ProposalCheck((action, input) {
+      seen.add((action, input));
       return switch (input) {
         RecordOf(:final entries) => switch (entries[RecordKey.of('origin')]) {
           Literal(value: Text(:final text)) => text.startsWith('https://'),

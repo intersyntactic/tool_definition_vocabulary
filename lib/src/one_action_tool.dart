@@ -4,18 +4,16 @@ import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart
 
 import 'input.dart';
 
-/// A tool sent as data whose steps propose one action: the airlock
-/// [program] to run, and the [programInput] expression whose answer is its
-/// input.
+/// A tool sent as data whose steps propose one action: the kind of
+/// [action], and the [actionInput] expression whose answer is its input.
 ///
 /// On the wire it is one JSON object, `name`, `description`,
 /// `inputSchema` and `steps`, where `steps` is
-/// `["propose", <program>, <expression>]` and the expression is TEL's, as
-/// is_tool_expression_vocabulary writes it. The program is named as the
-/// airlock names it; whoever runs the tool evaluates the expression with
-/// TEL, the call's fields as its arguments, and the airlock reads the answer
-/// with the program's own reader. So this package neither evaluates nor knows
-/// a program.
+/// `["propose", <action>, <expression>]` and the expression is TEL's, as
+/// is_tool_expression_vocabulary writes it. The action is named by its kind's
+/// wire tag; whoever runs the tool evaluates the expression with TEL, the
+/// call's fields as its arguments, and reads the answer with that kind's own
+/// reader. So this package neither evaluates nor knows an action.
 ///
 /// The model's input reaches the action only through the expression's
 /// parameter references, and each one names a field every read of [input]
@@ -25,8 +23,8 @@ final class OneActionTool {
     this.name,
     this.description,
     this.input,
-    this.program,
-    this.programInput,
+    this.action,
+    this.actionInput,
   );
 
   final ToolName name;
@@ -36,24 +34,24 @@ final class OneActionTool {
   /// is shown and the checker of what it sent are one description.
   final Input<JsonObject> input;
 
-  /// The airlock program a call proposes.
-  final AirlockProgramName program;
+  /// The kind of action a call proposes.
+  final ActionName action;
 
   /// The expression whose answer, given a call's fields as its arguments, is
-  /// the program's input.
-  final Expression programInput;
+  /// the action's input.
+  final Expression actionInput;
 
   /// The tool made in Dart, from the [input] its module built, with TEL's
   /// ceilings written into its schema (see [_readWithinTel]). An
   /// [ArgumentError] when a field's name, a bound or a default is not one
-  /// TEL can hold, or [programInput] refers to a field that some read of
+  /// TEL can hold, or [actionInput] refers to a field that some read of
   /// [input] gives no value for.
   factory OneActionTool.of({
     required ToolName name,
     required String description,
     required Input<Object?> input,
-    required AirlockProgramName program,
-    required Expression programInput,
+    required ActionName action,
+    required Expression actionInput,
   }) {
     if (_nameTelCannotHold(input.schema) case final field?) {
       throw ArgumentError.value(
@@ -74,14 +72,14 @@ final class OneActionTool {
               '${RecordValue.maxEntries} fields in an object inside, '
               'and for a default, $_wholeValueLimits',
         ));
-    if (_unbound(programInput, read) case final field?) {
+    if (_unbound(actionInput, read) case final field?) {
       throw ArgumentError.value(
         field,
-        'programInput',
+        'actionInput',
         'refers to a field that is neither required nor given a default',
       );
     }
-    return OneActionTool._(name, description, read, program, programInput);
+    return OneActionTool._(name, description, read, action, actionInput);
   }
 
   /// What the model is shown of this tool.
@@ -91,7 +89,7 @@ final class OneActionTool {
     inputSchema: input.schema,
   );
 
-  /// TEL's arguments for [call], to evaluate [programInput] with: each field
+  /// TEL's arguments for [call], to evaluate [actionInput] with: each field
   /// [input] reads from it, defaults included, under its own name. A
   /// [JsonFieldException] naming the field when [input] refuses [call], or
   /// when its value is past a limit of TEL's on a whole value, which no
@@ -134,14 +132,14 @@ final class OneActionTool {
         final name?,
         final String description,
         final input?,
-        (final program, final programInput)?,
+        (final action, final actionInput)?,
       ) =>
-        OneActionTool._(name, description, input, program, programInput),
+        OneActionTool._(name, description, input, action, actionInput),
       _ => null,
     };
     return parsed == null ||
-            _unbound(parsed.programInput, parsed.input) != null ||
-            !check._accepts(parsed.program, parsed.programInput)
+            _unbound(parsed.actionInput, parsed.input) != null ||
+            !check._accepts(parsed.action, parsed.actionInput)
         ? null
         : parsed;
   }
@@ -152,7 +150,7 @@ final class OneActionTool {
     'name': name.value,
     'description': description,
     'inputSchema': input.schema,
-    'steps': [_propose, program.value, programInput.toJson()],
+    'steps': [_propose, action.value, actionInput.toJson()],
   });
 }
 
@@ -163,10 +161,10 @@ final class OneActionTool {
 /// is read; one that reads the model's input is checked per call, by the
 /// airlock.
 final class ProposalCheck {
-  /// Checks with [accepts], which says whether [program] may be proposed
+  /// Checks with [accepts], which says whether [action] may be proposed
   /// with the answer of [input], an expression that refers to no parameter.
   const ProposalCheck(
-    bool Function(AirlockProgramName program, Expression input) accepts,
+    bool Function(ActionName action, Expression input) accepts,
   ) : _check = accepts;
 
   const ProposalCheck._none() : _check = null;
@@ -175,23 +173,22 @@ final class ProposalCheck {
   /// each tool itself.
   static const none = ProposalCheck._none();
 
-  final bool Function(AirlockProgramName program, Expression input)? _check;
+  final bool Function(ActionName action, Expression input)? _check;
 
-  bool _accepts(AirlockProgramName program, Expression programInput) =>
-      switch (_check) {
-        null => true,
-        _ when _parameters(programInput).isNotEmpty => true,
-        final check => check(program, programInput),
-      };
+  bool _accepts(ActionName action, Expression actionInput) => switch (_check) {
+    null => true,
+    _ when _parameters(actionInput).isNotEmpty => true,
+    final check => check(action, actionInput),
+  };
 }
 
-/// The program and expression [steps] propose; null for anything else.
-(AirlockProgramName, Expression)? _proposal(Object? steps) => switch (steps) {
-  [_propose, final String program, final expression] => switch ((
-    AirlockProgramName.parse(program),
+/// The action and expression [steps] propose; null for anything else.
+(ActionName, Expression)? _proposal(Object? steps) => switch (steps) {
+  [_propose, final String action, final expression] => switch ((
+    ActionName.parse(action),
     _expression(expression),
   )) {
-    (final program?, final expression?) => (program, expression),
+    (final action?, final expression?) => (action, expression),
     _ => null,
   },
   _ => null,
@@ -296,29 +293,27 @@ const _wholeValueLimits =
 ToolName? _toolName(Object? json) =>
     json is String ? ToolName.parse(json) : null;
 
-/// A program's name as the airlock writes it in a proposal, such as `fetch`
-/// or `read-bytes`: lower-case words joined by hyphens.
+/// The wire tag of a kind of action, such as `fetch` or `read-bytes`:
+/// lower-case words joined by hyphens. It names the kind only; what an action
+/// of that kind acts on is its input.
 ///
-/// Which names are programs is the airlock's to say; a name no program has
-/// is refused when the airlock reads the proposal.
-final class AirlockProgramName {
-  const AirlockProgramName._(this.value);
+/// Which names are kinds of action is the agent loop's to say; a name no kind
+/// has is refused when the proposal is read.
+final class ActionName {
+  const ActionName._(this.value);
 
   final String value;
 
-  /// [raw] as a program name; null unless it is lower-case letters and
+  /// [raw] as an action name; null unless it is lower-case letters and
   /// digits in hyphen-joined words, starting with a letter, at most 64
   /// code points.
-  static AirlockProgramName? parse(String raw) =>
-      raw.runes.length <= 64 && _shape.hasMatch(raw)
-      ? AirlockProgramName._(raw)
-      : null;
+  static ActionName? parse(String raw) =>
+      raw.runes.length <= 64 && _shape.hasMatch(raw) ? ActionName._(raw) : null;
 
   static final _shape = RegExp(r'^[a-z][a-z0-9]*(-[a-z0-9]+)*$');
 
   @override
-  bool operator ==(Object other) =>
-      other is AirlockProgramName && other.value == value;
+  bool operator ==(Object other) => other is ActionName && other.value == value;
 
   @override
   int get hashCode => value.hashCode;

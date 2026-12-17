@@ -19,32 +19,65 @@ Object? outcome<I>(Input<I> input, JsonObject json) {
 /// [schema] as it arrives over the wire.
 JsonObject sent(JsonObject schema) => .decode(jsonEncode(schema));
 
+/// [json], which the test wrote, vouched for as a caller that knows its
+/// author vouches for it.
+VouchedJsonValue vouched(Object? json) =>
+    .notWrittenBySender(JsonValue.parse(json));
+
 void main() {
   // Every kind of Schema and Field this library makes, nested where it nests.
   final everything = Input.fields8(
-    Field('name', .string(minLength: 1, maxLength: 4), description: 'A name.'),
-    Field.orDefault('context', .integer(minimum: 0, maximum: 3), 3),
-    Field.optional('limit', .integer(minimum: 1)),
-    Field.optional('dry', .boolean()),
-    Field('mode', .choice(Mode.values)),
-    Field('hunks', .list(.integer(minimum: 1), minItems: 1, maxItems: 2)),
     Field(
-      'at',
+      VouchedText.constant('name'),
+      .string(minLength: .constant(1), maxLength: .constant(4)),
+      description: 'A name.',
+    ),
+    Field.orDefault(
+      VouchedText.constant('context'),
+      .integer(minimum: .constant(0), maximum: .constant(3)),
+      3,
+    ),
+    Field.optional(
+      VouchedText.constant('limit'),
+      .integer(minimum: .constant(1)),
+    ),
+    Field.optional(VouchedText.constant('dry'), .boolean()),
+    Field(VouchedText.constant('mode'), .choice(Mode.values)),
+    Field(
+      VouchedText.constant('hunks'),
+      .list(
+        .integer(minimum: .constant(1)),
+        minItems: .constant(1),
+        maxItems: .constant(2),
+      ),
+    ),
+    Field(
+      VouchedText.constant('at'),
       .object(
         .fields2(
-          Field('line', .integer()),
-          Field.optional('tags', .list(.string(maxLength: 2))),
+          Field(VouchedText.constant('line'), .integer()),
+          Field.optional(
+            VouchedText.constant('tags'),
+            .list(.string(maxLength: .constant(2))),
+          ),
           (a, b) => (a, b),
         ),
       ),
     ),
-    Field.orDefault('modes', .list(.choice(Mode.values)), const [Mode.stage]),
+    Field.orDefault(
+      VouchedText.constant('modes'),
+      .list(.choice(Mode.values)),
+      const [Mode.stage],
+    ),
     (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, h),
   );
   final listOfObjects = Input.field(
     Field.optional(
-      'rows',
-      .list(.object(.field(Field('id', .string()))), maxItems: 2),
+      VouchedText.constant('rows'),
+      .list(
+        .object(.field(Field(VouchedText.constant('id'), .string()))),
+        maxItems: .constant(2),
+      ),
     ),
   );
 
@@ -152,7 +185,7 @@ void main() {
       ),
     ]) {
       test(label, () {
-        final parsed = Input.parse(sent(input.schema));
+        final parsed = Input.parse(vouched(sent(input.schema)));
         expect(parsed, isNotNull);
         expect(jsonEncode(parsed!.schema), jsonEncode(input.schema));
         for (final c in cases) {
@@ -164,7 +197,7 @@ void main() {
   });
 
   test('a parsed input is read as JSON, defaults in, absent optionals out', () {
-    final parsed = Input.parse(sent(everything.schema))!;
+    final parsed = Input.parse(vouched(sent(everything.schema)))!;
     expect(parsed.read(.of({...good, 'context': 2.0, 'dry': null})), {
       'name': 'ab',
       'context': 2,
@@ -290,10 +323,13 @@ void main() {
       }),
     };
     test('the base case is read', () {
-      expect(Input.parse(.of(base)), isNotNull);
+      expect(Input.parse(vouched(JsonObject.of(base))), isNotNull);
     });
     for (final MapEntry(key: label, value: schema) in refused.entries) {
-      test(label, () => expect(Input.parse(sent(.of(schema))), isNull));
+      test(
+        label,
+        () => expect(Input.parse(vouched(sent(JsonObject.of(schema)))), isNull),
+      );
     }
   });
 
@@ -301,12 +337,16 @@ void main() {
     'a default its own schema refuses is refused when the field is made',
     () {
       expect(
-        () => Field.orDefault('n', .integer(minimum: 1), 0),
+        () => Field.orDefault(
+          VouchedText.constant('n'),
+          .integer(minimum: .constant(1)),
+          0,
+        ),
         throwsA(
           isA<ArgumentError>().having(
             (e) => e.message,
             'message',
-            'is not an integer from 1',
+            'is not an integer of at least 1',
           ),
         ),
       );
@@ -315,12 +355,15 @@ void main() {
 
   test('a choice keeps its choices, though the list it came from changes', () {
     final given = [Mode.list];
-    final input = Input.field(Field('mode', Schema.choice(given)));
+    final input = Input.field(
+      Field(VouchedText.constant('mode'), Schema.choice(given)),
+    );
     given.add(Mode.stage);
     expect(outcome(input, .of({'mode': 'stage'})), ('mode', 'one of "list"'));
   });
 
-  test('a refusal writes the names and choices it lists as JSON', () {
+  test('a refusal escapes the names and choices it lists, and names a key '
+      'the schema lacks by its position', () {
     final schema = JsonObject.of({
       'type': 'object',
       'properties': {
@@ -332,17 +375,19 @@ void main() {
       'required': <String>[],
       'additionalProperties': false,
     });
-    final input = Input.parse(schema)!;
-    expect(outcome(input, .of({'c': 1})), ('c', r'one of "a\nb"'));
+    final input = Input.parse(vouched(schema))!;
+    expect(outcome(input, .of({'c': 1})), ('{0}', r'one of "a\u000ab"'));
     expect(outcome(input, .of({'a\nb': 'z'})), (
       r'"a\u000ab"',
-      r'one of "x\ty"',
+      r'one of "x\u0009y"',
     ));
   });
 
   group('a default whose type is inferred wider than its schema', () {
     test('is read from an integer schema', () {
-      final input = Input.field(Field.orDefault('n', Schema.integer(), 5));
+      final input = Input.field(
+        Field.orDefault(VouchedText.constant('n'), Schema.integer(), 5),
+      );
       expect(input.read(.of({})), 5);
       expect(input.schema['properties'], {
         'n': {'type': 'integer', 'default': 5},
@@ -351,7 +396,11 @@ void main() {
 
     test('is written as a choice names it', () {
       final input = Input.field(
-        Field.orDefault('mode', Schema.choice(Mode.values), Mode.stage),
+        Field.orDefault(
+          VouchedText.constant('mode'),
+          Schema.choice(Mode.values),
+          Mode.stage,
+        ),
       );
       expect(input.read(.of({})), Mode.stage);
       expect(input.schema['properties'], {
@@ -365,9 +414,11 @@ void main() {
 
     test('is written item by item for a list', () {
       final input = Input.field(
-        Field.orDefault('modes', Schema.list(Schema.choice(Mode.values)), [
-          Mode.list,
-        ]),
+        Field.orDefault(
+          VouchedText.constant('modes'),
+          Schema.list(Schema.choice(Mode.values)),
+          [Mode.list],
+        ),
       );
       expect(input.read(.of({})), [Mode.list]);
     });
@@ -375,7 +426,11 @@ void main() {
     test('is kept as made, though the list it came from changes', () {
       final given = [1];
       final input = Input.field(
-        Field.orDefault('n', Schema.list(Schema.integer(), maxItems: 1), given),
+        Field.orDefault(
+          VouchedText.constant('n'),
+          Schema.list(Schema.integer(), maxItems: .constant(1)),
+          given,
+        ),
       );
       given.add(2);
       expect(input.read(.of({})), [1]);
@@ -383,7 +438,11 @@ void main() {
 
     test('is refused when it is not the schema\'s type', () {
       expect(
-        () => Field.orDefault<Object?>('n', Schema.integer(), 'five'),
+        () => Field.orDefault<Object?>(
+          VouchedText.constant('n'),
+          Schema.integer(),
+          'five',
+        ),
         throwsA(
           isA<ArgumentError>().having(
             (e) => e.message,
@@ -399,63 +458,99 @@ void main() {
     const past = 9007199254740992;
     test('is refused when read', () {
       expect(
-        () => Input.field(Field('n', .integer())).read(.of({'n': past})),
+        () =>
+            Input.field(Field(VouchedText.constant('n'), .integer()))
+                .read(.of({'n': past})),
         throwsA(isA<JsonFieldException>()),
       );
     });
     test('is refused as a default or a bound when the field is made', () {
-      expect(() => Field.orDefault('n', .integer(), past), throwsArgumentError);
-      expect(() => Schema.integer(maximum: past), throwsArgumentError);
-      expect(() => Schema.integer(minimum: -past), throwsArgumentError);
+      expect(
+        () => Field.orDefault(VouchedText.constant('n'), .integer(), past),
+        throwsArgumentError,
+      );
+      expect(
+        () => Schema.integer(maximum: .constant(past)),
+        throwsArgumentError,
+      );
+      expect(
+        () => Schema.integer(minimum: .constant(-past)),
+        throwsArgumentError,
+      );
     });
     test('is no bound a schema is read with', () {
       final schema = JsonObject.of({
         'type': 'object',
         'properties': {
-          'n': {'type': 'integer', 'maximum': past},
+          // checked_json refuses 2^53 itself, so past it means 1e21 up.
+          'n': {'type': 'integer', 'maximum': 1e21},
         },
         'required': <String>[],
         'additionalProperties': false,
       });
-      expect(Input.parse(schema), isNull);
+      expect(Input.parse(vouched(schema)), isNull);
     });
   });
 
   test('a count past 2^53 - 1, which no reader reads back, is refused', () {
-    expect(() => Schema.string(maxLength: 1 << 60), throwsArgumentError);
     expect(
-      () => Schema.list(Schema.string(), minItems: 1 << 60),
+      () => Schema.string(maxLength: .constant(1 << 60)),
+      throwsArgumentError,
+    );
+    expect(
+      () => Schema.list(Schema.string(), minItems: .constant(1 << 60)),
       throwsArgumentError,
     );
     final schema = JsonObject.of({
       'type': 'object',
       'properties': {
-        'n': {'type': 'string', 'maxLength': 1 << 60},
+        'n': {'type': 'string', 'maxLength': 1e21},
       },
       'required': <String>[],
       'additionalProperties': false,
     });
-    expect(Input.parse(schema), isNull);
+    expect(Input.parse(vouched(schema)), isNull);
   });
 
   test('a schema no value can meet is refused when made', () {
     expect(
-      () => Schema.string(minLength: 3, maxLength: 2),
+      () => Schema.string(minLength: .constant(3), maxLength: .constant(2)),
       throwsArgumentError,
     );
-    expect(() => Schema.integer(minimum: 3, maximum: 2), throwsArgumentError);
     expect(
-      () => Schema.list(Schema.string(), minItems: 3, maxItems: 2),
+      () => Schema.integer(minimum: .constant(3), maximum: .constant(2)),
+      throwsArgumentError,
+    );
+    expect(
+      () => Schema.list(
+        Schema.string(),
+        minItems: .constant(3),
+        maxItems: .constant(2),
+      ),
       throwsArgumentError,
     );
     expect(() => Schema.choice(<Mode>[]), throwsArgumentError);
-    expect(Schema.integer(minimum: 2, maximum: 2), isNotNull);
+    expect(
+      Schema.integer(minimum: .constant(2), maximum: .constant(2)),
+      isNotNull,
+    );
+  });
+
+  test('a bound given as a double, even a whole one, is refused when made', () {
+    expect(
+      () => Schema.integer(maximum: const VouchedNumber.constant(3.0)),
+      throwsArgumentError,
+    );
+    expect(
+      () => Schema.string(maxLength: const VouchedNumber.constant(2.0)),
+      throwsArgumentError,
+    );
   });
 
   test('a negative length or item count is refused when made', () {
-    expect(() => Schema.string(minLength: -1), throwsArgumentError);
+    expect(() => Schema.string(minLength: .constant(-1)), throwsArgumentError);
     expect(
-      () => Schema.list(Schema.string(), maxItems: -1),
+      () => Schema.list(Schema.string(), maxItems: .constant(-1)),
       throwsArgumentError,
     );
   });

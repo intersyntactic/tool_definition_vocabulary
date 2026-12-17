@@ -3,9 +3,9 @@ import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart
 
 void main() {
   final input = Input.fields3(
-    Field('name', .string()),
-    Field('count', .integer(minimum: 0)),
-    Field('dry', .boolean()),
+    Field(VouchedText.constant('name'), .string()),
+    Field(VouchedText.constant('count'), .integer(minimum: .constant(0))),
+    Field(VouchedText.constant('dry'), .boolean()),
     (a, b, c) => (a, b, c),
   );
 

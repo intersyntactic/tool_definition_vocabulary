@@ -50,6 +50,14 @@ const _allowedPackages = {
   'is_tool_expression_vocabulary',
 };
 
+/// Packages only a dependency may bring in, never imported by lib/ itself.
+const _allowedOnlyThroughDependencies = {
+  // checked_json's annotations (@mustBeConst), with no code that runs.
+  'meta',
+  // TEL's count of grapheme clusters in a name: text, with no effects.
+  'is_unicode_text',
+};
+
 bool _allowed(String target) {
   final uri = Uri.parse(target);
   return switch (uri.scheme) {
@@ -118,7 +126,12 @@ void main() {
     () {
       // A vocabulary that picked up an effects package would pass the import
       // check above, since only this package's own imports are read there.
-      expect(_runtimePackages().difference(_allowedPackages), isEmpty);
+      expect(
+        _runtimePackages()
+            .difference(_allowedPackages)
+            .difference(_allowedOnlyThroughDependencies),
+        isEmpty,
+      );
     },
   );
 }

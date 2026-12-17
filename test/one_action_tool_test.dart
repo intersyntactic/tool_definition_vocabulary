@@ -7,6 +7,14 @@ import 'package:test/test.dart';
 /// [json] as it arrives over the wire.
 JsonObject sent(Object? json) => .decode(jsonEncode(json));
 
+/// [json], which the test wrote, vouched for as a caller that knows its
+/// author vouches for it.
+VouchedJsonValue vouched(Object? json) =>
+    .notWrittenBySender(JsonValue.parse(json));
+
+/// [name], which the test wrote, as a field name.
+VouchedText named(String name) => vouched(name).asVouchedText();
+
 Expression text(String s) => Literal(Text(s));
 Expression parameter(String name) =>
     ParameterReference(parameter: ParameterName.of(name));
@@ -31,8 +39,8 @@ void main() {
   );
 
   final readPart = Input.fields2(
-    Field('document', Schema.string()),
-    Field('handle', Schema.string()),
+    Field(VouchedText.constant('document'), Schema.string()),
+    Field(VouchedText.constant('handle'), Schema.string()),
     (document, handle) => (document, handle),
   );
   OneActionTool readDocumentPart() => .of(
@@ -55,25 +63,25 @@ void main() {
   );
 
   const schemaNone =
-      '{"type":"object","properties":{},"required":[],'
-      '"additionalProperties":false}';
+      '{"additionalProperties":false,"properties":{},"required":[],'
+      '"type":"object"}';
 
   test("steps are one propose of an action and TEL's expression", () {
     expect(
       jsonEncode(listCaseFolder().toJson()),
-      '{"name":"list","description":"Lists the case folder.",'
-      '"inputSchema":$schemaNone,'
+      '{"description":"Lists the case folder.",'
+      '"inputSchema":$schemaNone,"name":"list",'
       '"steps":["propose","fetch",{"recordOf":{"entries":{'
-      '"origin":"https://graph.microsoft.com",'
+      '"keep":"text","origin":"https://graph.microsoft.com",'
       '"path":"/v1.0/drives/b!xyz/items/01abc/children",'
-      '"signIn":"cam-bot","keep":"text"}}}]}',
+      '"signIn":"cam-bot"}}}]}',
     );
   });
 
   test('a tool read back from the wire is the same tool', () {
     for (final tool in [listCaseFolder(), readDocumentPart()]) {
       final wire = tool.toJson();
-      final read = OneActionTool.parse(sent(wire), check: .none);
+      final read = OneActionTool.parse(vouched(sent(wire)), check: .none);
       expect(read, isNotNull);
       expect(read!.actionInput, tool.actionInput);
       expect(jsonEncode(read.toJson()), jsonEncode(wire));
@@ -82,7 +90,7 @@ void main() {
 
   group("a call's arguments", () {
     final tool = OneActionTool.parse(
-      sent(readDocumentPart().toJson()),
+      vouched(sent(readDocumentPart().toJson())),
       check: .none,
     )!;
 
@@ -98,7 +106,9 @@ void main() {
 
     test('include a default the call left out', () {
       final withDefault = withInput(
-        Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
+        Input.field(
+          Field.orDefault<int>(VouchedText.constant('n'), Schema.integer(), 5),
+        ),
         parameter('n'),
       );
       expect(withDefault.argumentsFor(.of({})), {
@@ -110,10 +120,14 @@ void main() {
       final nested = withInput(
         Input.fields2(
           Field(
-            'at',
-            Schema.object(Input.field(Field('line', Schema.integer()))),
+            VouchedText.constant('at'),
+            Schema.object(
+              Input.field(
+                Field(VouchedText.constant('line'), Schema.integer()),
+              ),
+            ),
           ),
-          Field('tags', Schema.list(Schema.string())),
+          Field(VouchedText.constant('tags'), Schema.list(Schema.string())),
           (a, b) => (a, b),
         ),
         parameter('at'),
@@ -139,7 +153,9 @@ void main() {
         isA<JsonFieldException>().having((e) => '${e.path}', 'path', field),
       );
       final tags = withInput(
-        Input.field(Field('tags', Schema.list(Schema.string()))),
+        Input.field(
+          Field(VouchedText.constant('tags'), Schema.list(Schema.string())),
+        ),
         parameter('tags'),
       );
 
@@ -158,7 +174,7 @@ void main() {
       });
       test('an unbounded string over ${Text.maxLength} code points', () {
         final note = withInput(
-          Input.field(Field('note', Schema.string())),
+          Input.field(Field(VouchedText.constant('note'), Schema.string())),
           parameter('note'),
         );
         expect(
@@ -174,9 +190,14 @@ void main() {
         final nested = withInput(
           Input.field(
             Field(
-              'at',
+              VouchedText.constant('at'),
               Schema.object(
-                Input.field(Field('a\nb', Schema.list(Schema.string()))),
+                Input.field(
+                  Field(
+                    VouchedText.constant('a\nb'),
+                    Schema.list(Schema.string()),
+                  ),
+                ),
               ),
             ),
           ),
@@ -234,7 +255,9 @@ void main() {
   });
 
   group('a reference to a field some call leaves out is refused in Dart', () {
-    final optional = Input.field(Field.optional('n', Schema.string()));
+    final optional = Input.field(
+      Field.optional(VouchedText.constant('n'), Schema.string()),
+    );
     test('at the top', () {
       expect(() => withInput(optional, parameter('n')), throwsArgumentError);
     });
@@ -250,6 +273,29 @@ void main() {
         throwsArgumentError,
       );
     });
+    test('inside an if, in any of its three operands', () {
+      for (final (condition, then, otherwise) in [
+        (parameter('n'), text('a'), text('b')),
+        (
+          EndsWith(text: text('a'), suffix: text('a')),
+          parameter('n'),
+          text('b'),
+        ),
+        (
+          EndsWith(text: text('a'), suffix: text('a')),
+          text('a'),
+          parameter('n'),
+        ),
+      ]) {
+        expect(
+          () => withInput(
+            optional,
+            If(condition: condition, then: then, otherwise: otherwise),
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
     test('inside a list or a record', () {
       expect(
         () => withInput(optional, ListOf(items: [text('a'), parameter('n')])),
@@ -263,7 +309,13 @@ void main() {
     test('but not when the field has a default', () {
       expect(
         withInput(
-          Input.field(Field.orDefault<int>('n', Schema.integer(), 5)),
+          Input.field(
+            Field.orDefault<int>(
+              VouchedText.constant('n'),
+              Schema.integer(),
+              5,
+            ),
+          ),
           ListOf(items: [parameter('n')]),
         ).actionInput,
         isA<ListOf>(),
@@ -274,26 +326,35 @@ void main() {
   group('a field name TEL cannot hold is refused', () {
     final long31 = 'a' * 31;
     final long65 = 'b' * 65;
-    test('over 30 code points at the top', () {
+    test('over ${ParameterName.maxGraphemeClusters} characters at the top', () {
       expect(
-        () => withInput(Input.field(Field(long31, Schema.string())), text('x')),
+        () => withInput(
+          Input.field(Field(named(long31), Schema.string())),
+          text('x'),
+        ),
         throwsArgumentError,
       );
       expect(
         withInput(
-          Input.field(Field('a' * 30, Schema.string())),
+          Input.field(Field(named('a' * 30), Schema.string())),
           text('x'),
         ).input.schema,
         isNotNull,
       );
     });
-    test('over ${RecordKey.maxLength} code points inside an object', () {
-      Input<Object?> nested(String name) => Input.field(
-        Field('at', Schema.object(Input.field(Field(name, Schema.integer())))),
-      );
-      expect(() => withInput(nested(long65), text('x')), throwsArgumentError);
-      expect(withInput(nested('b' * 64), text('x')).input, isNotNull);
-    });
+    test(
+      'over ${RecordKey.maxGraphemeClusters} characters inside an object',
+      () {
+        Input<Object?> nested(String name) => Input.field(
+          Field(
+            VouchedText.constant('at'),
+            Schema.object(Input.field(Field(named(name), Schema.integer()))),
+          ),
+        );
+        expect(() => withInput(nested(long65), text('x')), throwsArgumentError);
+        expect(withInput(nested('b' * 64), text('x')).input, isNotNull);
+      },
+    );
     test('and read back from the wire as no tool', () {
       final good = listCaseFolder().toJson().asUncheckedMap();
       final schema = {
@@ -306,7 +367,7 @@ void main() {
       };
       expect(
         OneActionTool.parse(
-          sent({...good, 'inputSchema': schema}),
+          vouched(sent({...good, 'inputSchema': schema})),
           check: .none,
         ),
         isNull,
@@ -315,24 +376,33 @@ void main() {
   });
 
   group('a schema bound past what TEL can hold is refused', () {
-    Input<Object?> note(int maxLength) =>
-        Input.field(Field('note', Schema.string(maxLength: maxLength)));
+    Input<Object?> note(int maxLength) => Input.field(
+      Field(
+        VouchedText.constant('note'),
+        Schema.string(maxLength: .constant(maxLength)),
+      ),
+    );
     Input<Object?> tags(int maxItems) => Input.field(
-      Field('tags', Schema.list(Schema.string(), maxItems: maxItems)),
+      Field(
+        VouchedText.constant('tags'),
+        Schema.list(Schema.string(), maxItems: .constant(maxItems)),
+      ),
     );
     Input<Object?> nestedFields(int n) => Input.field(
       Field(
-        'at',
+        VouchedText.constant('at'),
         Schema.object(
           Input.parse(
-            JsonObject.of({
-              'type': 'object',
-              'properties': {
-                for (var i = 0; i < n; i++) 'f$i': {'type': 'integer'},
-              },
-              'required': <String>[],
-              'additionalProperties': false,
-            }),
+            vouched(
+              JsonObject.of({
+                'type': 'object',
+                'properties': {
+                  for (var i = 0; i < n; i++) 'f$i': {'type': 'integer'},
+                },
+                'required': <String>[],
+                'additionalProperties': false,
+              }),
+            ),
           )!,
         ),
       ),
@@ -353,7 +423,12 @@ void main() {
       );
       expect(
         () => withInput(
-          Input.field(Field('at', Schema.object(tags(ListValue.maxItems + 1)))),
+          Input.field(
+            Field(
+              VouchedText.constant('at'),
+              Schema.object(tags(ListValue.maxItems + 1)),
+            ),
+          ),
           text('x'),
         ),
         throwsArgumentError,
@@ -373,7 +448,10 @@ void main() {
       expect(
         () => withInput(
           Input.field(
-            Field('note', Schema.string(minLength: Text.maxLength + 1)),
+            Field(
+              VouchedText.constant('note'),
+              Schema.string(minLength: .constant(Text.maxLength + 1)),
+            ),
           ),
           text('x'),
         ),
@@ -383,8 +461,11 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              'tags',
-              Schema.list(Schema.string(), minItems: ListValue.maxItems + 1),
+              VouchedText.constant('tags'),
+              Schema.list(
+                Schema.string(),
+                minItems: .constant(ListValue.maxItems + 1),
+              ),
             ),
           ),
           text('x'),
@@ -396,7 +477,13 @@ void main() {
       final long = 'é' * (Text.maxLength + 1);
       expect(
         () => withInput(
-          Input.field(Field.orDefault('note', Schema.string(), long)),
+          Input.field(
+            Field.orDefault(
+              VouchedText.constant('note'),
+              Schema.string(),
+              long,
+            ),
+          ),
           text('x'),
         ),
         throwsArgumentError,
@@ -405,9 +492,15 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              'at',
+              VouchedText.constant('at'),
               Schema.object(
-                Input.field(Field.orDefault('note', Schema.string(), long)),
+                Input.field(
+                  Field.orDefault(
+                    VouchedText.constant('note'),
+                    Schema.string(),
+                    long,
+                  ),
+                ),
               ),
             ),
           ),
@@ -418,7 +511,11 @@ void main() {
       expect(
         withInput(
           Input.field(
-            Field.orDefault('note', Schema.string(), 'é' * Text.maxLength),
+            Field.orDefault(
+              VouchedText.constant('note'),
+              Schema.string(),
+              'é' * Text.maxLength,
+            ),
           ),
           parameter('note'),
         ).argumentsFor(.of({})),
@@ -432,8 +529,13 @@ void main() {
         BoundedTree.maxCodePoints ~/ Text.maxLength + 1,
         'a' * Text.maxLength,
       );
-      Input<Object?> rows(List<String> d) =>
-          Input.field(Field.orDefault('rows', Schema.list(Schema.string()), d));
+      Input<Object?> rows(List<String> d) => Input.field(
+        Field.orDefault(
+          VouchedText.constant('rows'),
+          Schema.list(Schema.string()),
+          d,
+        ),
+      );
       expect(() => withInput(rows(over), text('x')), throwsArgumentError);
       final under = over.sublist(1);
       final tool = withInput(rows(under), parameter('rows'));
@@ -444,15 +546,17 @@ void main() {
       final row = JsonObject.parse(properties.raw('rows'))!.asUncheckedMap();
       expect(
         OneActionTool.parse(
-          sent({
-            ...wire,
-            'inputSchema': {
-              ...schema,
-              'properties': {
-                'rows': {...row, 'default': over},
+          vouched(
+            sent({
+              ...wire,
+              'inputSchema': {
+                ...schema,
+                'properties': {
+                  'rows': {...row, 'default': over},
+                },
               },
-            },
-          }),
+            }),
+          ),
           check: .none,
         ),
         isNull,
@@ -474,7 +578,7 @@ void main() {
       final good = listCaseFolder().toJson().asUncheckedMap();
       expect(
         OneActionTool.parse(
-          sent({...good, 'inputSchema': schema}),
+          vouched(sent({...good, 'inputSchema': schema})),
           check: .none,
         ),
         isNull,
@@ -491,7 +595,7 @@ void main() {
         'additionalProperties': false,
       };
       OneActionTool? read(Object maxLength) => OneActionTool.parse(
-        sent({...good, 'inputSchema': withNote(maxLength)}),
+        vouched(sent({...good, 'inputSchema': withNote(maxLength)})),
         check: .none,
       );
       expect(read(Text.maxLength), isNotNull);
@@ -503,19 +607,22 @@ void main() {
   test("the schema the model is offered states TEL's ceilings", () {
     final tool = withInput(
       Input.fields2(
-        Field('note', Schema.string()),
-        Field('tags', Schema.list(Schema.string(maxLength: 8))),
+        Field(VouchedText.constant('note'), Schema.string()),
+        Field(
+          VouchedText.constant('tags'),
+          Schema.list(Schema.string(maxLength: .constant(8))),
+        ),
         (a, b) => (a, b),
       ),
       text('x'),
     );
     expect(
       jsonEncode(tool.offered.inputSchema),
-      '{"type":"object","properties":{'
-      '"note":{"type":"string","maxLength":${Text.maxLength}},'
-      '"tags":{"type":"array","items":{"type":"string","maxLength":8},'
-      '"maxItems":${ListValue.maxItems}}},'
-      '"required":["note","tags"],"additionalProperties":false}',
+      '{"additionalProperties":false,"properties":{'
+      '"note":{"maxLength":${Text.maxLength},"type":"string"},'
+      '"tags":{"items":{"maxLength":8,"type":"string"},'
+      '"maxItems":${ListValue.maxItems},"type":"array"}},'
+      '"required":["note","tags"],"type":"object"}',
     );
   });
 
@@ -580,7 +687,10 @@ void main() {
     for (final MapEntry(key: label, value: json) in refused.entries) {
       test(
         label,
-        () => expect(OneActionTool.parse(sent(json), check: .none), isNull),
+        () => expect(
+          OneActionTool.parse(vouched(sent(json)), check: .none),
+          isNull,
+        ),
       );
     }
   });
@@ -608,14 +718,23 @@ void main() {
     setUp(seen.clear);
 
     test('refuses a stored fetch the reader refuses', () {
-      expect(OneActionTool.parse(.decode(badStored), check: httpsOnly), isNull);
+      expect(
+        OneActionTool.parse(
+          vouched(JsonObject.decode(badStored)),
+          check: httpsOnly,
+        ),
+        isNull,
+      );
       expect(seen, hasLength(1));
       expect(seen.single.$1, fetch);
     });
 
     test('reads a tool the reader accepts, handing it the expression', () {
       expect(
-        OneActionTool.parse(sent(listCaseFolder().toJson()), check: httpsOnly),
+        OneActionTool.parse(
+          vouched(sent(listCaseFolder().toJson())),
+          check: httpsOnly,
+        ),
         isNotNull,
       );
       expect(seen, [(fetch, listing)]);
@@ -624,7 +743,7 @@ void main() {
     test('is not asked about a proposal that refers to a parameter', () {
       expect(
         OneActionTool.parse(
-          sent(readDocumentPart().toJson()),
+          vouched(sent(readDocumentPart().toJson())),
           check: httpsOnly,
         ),
         isNotNull,
@@ -633,7 +752,13 @@ void main() {
     });
 
     test('none reads what the reader would refuse', () {
-      expect(OneActionTool.parse(.decode(badStored), check: .none), isNotNull);
+      expect(
+        OneActionTool.parse(
+          vouched(JsonObject.decode(badStored)),
+          check: .none,
+        ),
+        isNotNull,
+      );
     });
   });
 }

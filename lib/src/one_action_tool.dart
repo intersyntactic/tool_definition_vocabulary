@@ -57,12 +57,13 @@ final class OneActionTool {
       throw ArgumentError.value(
         field,
         'input',
-        'names a field TEL cannot hold: 1 to 30 code points at the top, '
-            '1 to ${RecordKey.maxLength} inside an object',
+        'names a field TEL cannot hold: at the top, a name that '
+            '${ParameterName.limits}; inside an object, one that '
+            '${RecordKey.limits}',
       );
     }
     final read =
-        _readWithinTel(input.schema) ??
+        _readWithinTel(input.vouchedSchema) ??
         (throw ArgumentError.value(
           input.schema,
           'input',
@@ -70,7 +71,7 @@ final class OneActionTool {
               '${Text.maxLength} code points in a string, '
               '${ListValue.maxItems} items in a list, '
               '${RecordValue.maxEntries} fields in an object inside, '
-              'and for a default, $_wholeValueLimits',
+              'and for a default, ${_wholeValueLimits.text}',
         ));
     if (_unbound(actionInput, read) case final field?) {
       throw ArgumentError.value(
@@ -99,25 +100,45 @@ final class OneActionTool {
     // input, holding TEL's ceilings, refuses a string, list or number past
     // them; only a whole value's size is left for Value.fromJson to refuse.
     final read = input.read(call);
-    Value value(String name) {
+    Value value(VouchedText name) {
       try {
-        return Value.fromJson(read.raw(name));
+        return Value.fromJson(read.vouchedValue(name));
       } on FormatException {
         // TEL's own message is not passed on: its pointer quotes the call's
         // keys unescaped.
-        throw JsonFieldException.at(call.path.named(name), _wholeValueLimits);
+        throw JsonFieldException.at(call.path.vouched(name), _wholeValueLimits);
       }
     }
 
     return Map.unmodifiable({
-      for (final name in read.keys) ParameterName.of(name): value(name),
+      for (final (:key, value: _)
+          in input.vouchedSchema.field('properties').fields())
+        if (read.has(key.text)) ParameterName.of(key.text): value(key),
     });
   }
 
-  /// The tool [json] describes, as [toJson] writes it; null for any other
-  /// object, or for one whose proposal [check] refuses.
-  static OneActionTool? parse(JsonObject json, {required ProposalCheck check}) {
-    if (!json.keys.every(_keys.contains) || json.keys.length != _keys.length) {
+  /// The tool [vouched] describes, as [toJson] writes it; null for any other
+  /// value, or for one whose proposal [check] refuses.
+  ///
+  /// [vouched] is the caller's claim that no model whose calls this tool
+  /// reads wrote any of it, made where its author is known, such as a
+  /// verified logbook entry. A refusal of a call may then name the fields
+  /// and choices its schema declares.
+  static OneActionTool? parse(
+    VouchedJsonValue vouched, {
+    required ProposalCheck check,
+  }) {
+    final json = switch (vouched.value) {
+      final JsonObject o => o,
+      JsonString() ||
+      JsonNumber() ||
+      JsonBoolean() ||
+      JsonNull() ||
+      JsonList() => null,
+    };
+    if (json == null ||
+        !json.keys.every(_keys.contains) ||
+        json.keys.length != _keys.length) {
       return null;
     }
     final schema = JsonObject.parse(json.raw('inputSchema'));
@@ -125,7 +146,7 @@ final class OneActionTool {
     final parsed = switch ((
       _toolName(json.raw('name')),
       json.raw('description'),
-      _readWithinTel(schema),
+      _readWithinTel(vouched.field('inputSchema')),
       _proposal(json.raw('steps')),
     )) {
       (
@@ -197,7 +218,7 @@ final class ProposalCheck {
 /// The expression [json] spells, or null when TEL refuses it.
 Expression? _expression(Object? json) {
   try {
-    return parseDecoded(json);
+    return parseDecoded(JsonValue.parse(json));
   } on FormatException {
     return null;
   }
@@ -213,6 +234,11 @@ Iterable<String> _parameters(Expression expression) => switch (expression) {
     ..._parameters(suffix),
   ],
   ListOf(:final items) => items.expand(_parameters),
+  If(:final condition, :final then, :final otherwise) => [
+    ..._parameters(condition),
+    ..._parameters(then),
+    ..._parameters(otherwise),
+  ],
   RecordOf(:final entries) => entries.values.expand(_parameters),
 };
 
@@ -250,7 +276,7 @@ String? _nameTelCannotHold(JsonObject schema) {
 /// list or nested object TEL can't: null when a bound, choice or default it
 /// states is past them. The input's own fields are each an argument, not
 /// one record, so their count has no such cap.
-Input<JsonObject>? _readWithinTel(JsonObject schema) {
+Input<JsonObject>? _readWithinTel(VouchedJsonValue schema) {
   final read = Input.parseWithin(
     schema,
     mostCodePoints: Text.maxLength,
@@ -269,7 +295,7 @@ bool _defaultTelCannotHold(JsonObject schema) {
     if (o == null) return false;
     if (o.has('default')) {
       try {
-        Value.fromJson(o.raw('default'));
+        Value.fromJson(o.value('default'));
       } on FormatException {
         return true;
       }
@@ -284,10 +310,11 @@ bool _defaultTelCannotHold(JsonObject schema) {
 }
 
 /// What a value past TEL's limits on a whole value was wanted to be.
-const _wholeValueLimits =
-    'a value TEL can hold: at most ${BoundedTree.maxNodes} nodes, '
-    '${BoundedTree.maxDepth} levels and ${BoundedTree.maxCodePoints} '
-    'code points in all';
+const _wholeValueLimits = WantedPhrase(
+  'a value TEL can hold: at most ${BoundedTree.maxNodes} nodes, '
+  '${BoundedTree.maxDepth} levels and ${BoundedTree.maxCodePoints} '
+  'code points in all',
+);
 
 /// The tool name [json] is, or null if it is none.
 ToolName? _toolName(Object? json) =>

@@ -5,7 +5,13 @@ import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart
 final echo = ToolSpec<String, String>(
   name: ToolName.of('echo'),
   description: 'Say the text back.',
-  input: .field(Field('text', .string(), description: 'What to say back.')),
+  input: .field(
+    Field(
+      VouchedText.constant('text'),
+      .string(),
+      description: 'What to say back.',
+    ),
+  ),
   output: .text,
 );
 

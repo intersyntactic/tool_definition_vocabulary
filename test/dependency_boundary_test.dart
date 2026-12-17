@@ -45,6 +45,7 @@ const _allowedPackages = {
   'checked_json',
   'is_content_id',
   'is_shapes',
+  'is_account_vocabulary',
   'is_model_vocabulary',
   'is_outcome_vocabulary',
   'is_tool_expression_vocabulary',

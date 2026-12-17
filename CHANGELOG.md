@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1
+
+- is_model_vocabulary ^0.10.0, which names a model's account where it
+  named a sign-in. This package uses only `ToolName` and `OfferedTool`
+  from it, which are unchanged.
+
 ## 0.13.0
 
 - Breaking: checked_json ^0.7.4, is_model_vocabulary ^0.8.0,

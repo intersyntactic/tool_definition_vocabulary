@@ -27,7 +27,7 @@ void main() {
   final listing = record({
     'origin': text('https://graph.microsoft.com'),
     'path': text('/v1.0/drives/b!xyz/items/01abc/children'),
-    'signIn': text('cam-bot'),
+    'account': text('cam-bot'),
     'keep': text('text'),
   });
   OneActionTool listCaseFolder() => .of(
@@ -72,9 +72,9 @@ void main() {
       '{"description":"Lists the case folder.",'
       '"inputSchema":$schemaNone,"name":"list",'
       '"steps":["propose","fetch",{"recordOf":{"entries":{'
-      '"keep":"text","origin":"https://graph.microsoft.com",'
-      '"path":"/v1.0/drives/b!xyz/items/01abc/children",'
-      '"signIn":"cam-bot"}}}]}',
+      '"account":"cam-bot","keep":"text",'
+      '"origin":"https://graph.microsoft.com",'
+      '"path":"/v1.0/drives/b!xyz/items/01abc/children"}}}]}',
     );
   });
 
@@ -701,7 +701,7 @@ void main() {
         '"inputSchema":$schemaNone,'
         '"steps":["propose","fetch",{"recordOf":{"entries":{'
         '"origin":"ftp://a.example","path":"/v1/../admin",'
-        '"signIn":"Cam-Bot","keep":"text"}}}]}';
+        '"account":"Cam-Bot","keep":"text"}}}]}';
     final seen = <(ActionName, Expression)>[];
     // Accepts only a literal https origin, standing in for the airlock's
     // reader of what TEL works the expression out to.

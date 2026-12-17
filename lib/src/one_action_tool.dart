@@ -58,8 +58,8 @@ final class OneActionTool {
         field,
         'input',
         'names a field TEL cannot hold: at the top, a name that '
-            '${ParameterName.limits}; inside an object, one that '
-            '${RecordKey.limits}',
+            '${ParameterName.rules}; inside an object, one that '
+            '${RecordKey.rules}',
       );
     }
     final read =

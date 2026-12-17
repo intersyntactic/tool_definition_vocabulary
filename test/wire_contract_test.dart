@@ -12,8 +12,8 @@ void main() {
       description: 'Read a file.',
       input: .field(
         Field(
-          VouchedText('path'),
-          .string(minLength: 1),
+          VouchedText.constant('path'),
+          .string(minLength: .constant(1)),
           description: 'From the root.',
         ),
       ),
@@ -37,21 +37,29 @@ void main() {
 
   test('each kind of field is shown to the model as JSON Schema', () {
     final input = Input.fields8(
-      Field(VouchedText('name'), .string(maxLength: 40)),
+      Field(VouchedText.constant('name'), .string(maxLength: .constant(40))),
       Field.orDefault(
-        VouchedText('context'),
-        .integer(minimum: 0, maximum: 3),
+        VouchedText.constant('context'),
+        .integer(minimum: .constant(0), maximum: .constant(3)),
         3,
       ),
-      Field.optional(VouchedText('limit'), .integer(minimum: 1)),
-      Field.optional(VouchedText('dry'), .boolean()),
-      Field(VouchedText('mode'), .choice(Mode.values)),
-      Field(VouchedText('hunks'), .list(.integer(minimum: 1), minItems: 1)),
-      Field(
-        VouchedText('at'),
-        .object(.field(Field(VouchedText('line'), .integer()))),
+      Field.optional(
+        VouchedText.constant('limit'),
+        .integer(minimum: .constant(1)),
       ),
-      Field.orDefault(VouchedText('tags'), .list(.string()), const ['a']),
+      Field.optional(VouchedText.constant('dry'), .boolean()),
+      Field(VouchedText.constant('mode'), .choice(Mode.values)),
+      Field(
+        VouchedText.constant('hunks'),
+        .list(.integer(minimum: .constant(1)), minItems: .constant(1)),
+      ),
+      Field(
+        VouchedText.constant('at'),
+        .object(.field(Field(VouchedText.constant('line'), .integer()))),
+      ),
+      Field.orDefault(VouchedText.constant('tags'), .list(.string()), const [
+        'a',
+      ]),
       (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, h),
     );
     expect(

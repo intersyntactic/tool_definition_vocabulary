@@ -5,11 +5,14 @@
 - Breaking: checked_json ^0.7.4, is_model_vocabulary ^0.8.0,
   is_tool_expression_vocabulary ^0.3.0 and Dart ^3.14.0.
 - Breaking: a refusal names only text the model didn't write. A `Field`'s
-  name is a `VouchedText` (`Field(VouchedText('query'), …)`), and
+  name is a `VouchedText` (`Field(VouchedText.constant('query'), …)`), and
   `Input.parse`, `Input.parseWithin` and `OneActionTool.parse` take a
   `VouchedJsonValue`, which their caller vouches for where it knows the
   author. A key the model sent that the schema lacks is refused by its
   position (`{0}`), with the schema's field names listed, sorted.
+- Breaking: `Schema.string`, `integer` and `list` take their bounds as
+  `VouchedNumber` (`.string(minLength: .constant(1))`), so a number from a
+  model's call can't reach a refusal. A parsed schema passes its own.
 - Refusals state bounds in checked_json's words: `an integer of at least 1`,
   `an integer from 1 to 10`, `a string of 1 to 4 code points`, `a list of
   at most 100 items`, and choices escaped as `one of "a\u000ab"`.
@@ -21,7 +24,7 @@
   like any other. A field name TEL can't hold is now counted in grapheme
   clusters: 30 at the top (at most 120 code points), 64 inside (at most
   256).
-- `Input.vouchedSchema`, and `JsonValue`, `VouchedJsonValue` and
+- `Input.vouchedSchema`, and `JsonValue`, `VouchedJsonValue`, `VouchedNumber` and
   `VouchedText` are exported.
 
 ## 0.12.0

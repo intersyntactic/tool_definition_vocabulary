@@ -39,8 +39,8 @@ void main() {
   );
 
   final readPart = Input.fields2(
-    Field(VouchedText('document'), Schema.string()),
-    Field(VouchedText('handle'), Schema.string()),
+    Field(VouchedText.constant('document'), Schema.string()),
+    Field(VouchedText.constant('handle'), Schema.string()),
     (document, handle) => (document, handle),
   );
   OneActionTool readDocumentPart() => .of(
@@ -107,7 +107,7 @@ void main() {
     test('include a default the call left out', () {
       final withDefault = withInput(
         Input.field(
-          Field.orDefault<int>(VouchedText('n'), Schema.integer(), 5),
+          Field.orDefault<int>(VouchedText.constant('n'), Schema.integer(), 5),
         ),
         parameter('n'),
       );
@@ -120,12 +120,14 @@ void main() {
       final nested = withInput(
         Input.fields2(
           Field(
-            VouchedText('at'),
+            VouchedText.constant('at'),
             Schema.object(
-              Input.field(Field(VouchedText('line'), Schema.integer())),
+              Input.field(
+                Field(VouchedText.constant('line'), Schema.integer()),
+              ),
             ),
           ),
-          Field(VouchedText('tags'), Schema.list(Schema.string())),
+          Field(VouchedText.constant('tags'), Schema.list(Schema.string())),
           (a, b) => (a, b),
         ),
         parameter('at'),
@@ -151,7 +153,9 @@ void main() {
         isA<JsonFieldException>().having((e) => '${e.path}', 'path', field),
       );
       final tags = withInput(
-        Input.field(Field(VouchedText('tags'), Schema.list(Schema.string()))),
+        Input.field(
+          Field(VouchedText.constant('tags'), Schema.list(Schema.string())),
+        ),
         parameter('tags'),
       );
 
@@ -170,7 +174,7 @@ void main() {
       });
       test('an unbounded string over ${Text.maxLength} code points', () {
         final note = withInput(
-          Input.field(Field(VouchedText('note'), Schema.string())),
+          Input.field(Field(VouchedText.constant('note'), Schema.string())),
           parameter('note'),
         );
         expect(
@@ -186,10 +190,13 @@ void main() {
         final nested = withInput(
           Input.field(
             Field(
-              VouchedText('at'),
+              VouchedText.constant('at'),
               Schema.object(
                 Input.field(
-                  Field(VouchedText('a\nb'), Schema.list(Schema.string())),
+                  Field(
+                    VouchedText.constant('a\nb'),
+                    Schema.list(Schema.string()),
+                  ),
                 ),
               ),
             ),
@@ -249,7 +256,7 @@ void main() {
 
   group('a reference to a field some call leaves out is refused in Dart', () {
     final optional = Input.field(
-      Field.optional(VouchedText('n'), Schema.string()),
+      Field.optional(VouchedText.constant('n'), Schema.string()),
     );
     test('at the top', () {
       expect(() => withInput(optional, parameter('n')), throwsArgumentError);
@@ -303,7 +310,11 @@ void main() {
       expect(
         withInput(
           Input.field(
-            Field.orDefault<int>(VouchedText('n'), Schema.integer(), 5),
+            Field.orDefault<int>(
+              VouchedText.constant('n'),
+              Schema.integer(),
+              5,
+            ),
           ),
           ListOf(items: [parameter('n')]),
         ).actionInput,
@@ -336,7 +347,7 @@ void main() {
       () {
         Input<Object?> nested(String name) => Input.field(
           Field(
-            VouchedText('at'),
+            VouchedText.constant('at'),
             Schema.object(Input.field(Field(named(name), Schema.integer()))),
           ),
         );
@@ -366,17 +377,20 @@ void main() {
 
   group('a schema bound past what TEL can hold is refused', () {
     Input<Object?> note(int maxLength) => Input.field(
-      Field(VouchedText('note'), Schema.string(maxLength: maxLength)),
+      Field(
+        VouchedText.constant('note'),
+        Schema.string(maxLength: .constant(maxLength)),
+      ),
     );
     Input<Object?> tags(int maxItems) => Input.field(
       Field(
-        VouchedText('tags'),
-        Schema.list(Schema.string(), maxItems: maxItems),
+        VouchedText.constant('tags'),
+        Schema.list(Schema.string(), maxItems: .constant(maxItems)),
       ),
     );
     Input<Object?> nestedFields(int n) => Input.field(
       Field(
-        VouchedText('at'),
+        VouchedText.constant('at'),
         Schema.object(
           Input.parse(
             vouched(
@@ -411,7 +425,7 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              VouchedText('at'),
+              VouchedText.constant('at'),
               Schema.object(tags(ListValue.maxItems + 1)),
             ),
           ),
@@ -435,8 +449,8 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              VouchedText('note'),
-              Schema.string(minLength: Text.maxLength + 1),
+              VouchedText.constant('note'),
+              Schema.string(minLength: .constant(Text.maxLength + 1)),
             ),
           ),
           text('x'),
@@ -447,8 +461,11 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              VouchedText('tags'),
-              Schema.list(Schema.string(), minItems: ListValue.maxItems + 1),
+              VouchedText.constant('tags'),
+              Schema.list(
+                Schema.string(),
+                minItems: .constant(ListValue.maxItems + 1),
+              ),
             ),
           ),
           text('x'),
@@ -461,7 +478,11 @@ void main() {
       expect(
         () => withInput(
           Input.field(
-            Field.orDefault(VouchedText('note'), Schema.string(), long),
+            Field.orDefault(
+              VouchedText.constant('note'),
+              Schema.string(),
+              long,
+            ),
           ),
           text('x'),
         ),
@@ -471,10 +492,14 @@ void main() {
         () => withInput(
           Input.field(
             Field(
-              VouchedText('at'),
+              VouchedText.constant('at'),
               Schema.object(
                 Input.field(
-                  Field.orDefault(VouchedText('note'), Schema.string(), long),
+                  Field.orDefault(
+                    VouchedText.constant('note'),
+                    Schema.string(),
+                    long,
+                  ),
                 ),
               ),
             ),
@@ -487,7 +512,7 @@ void main() {
         withInput(
           Input.field(
             Field.orDefault(
-              VouchedText('note'),
+              VouchedText.constant('note'),
               Schema.string(),
               'é' * Text.maxLength,
             ),
@@ -505,7 +530,11 @@ void main() {
         'a' * Text.maxLength,
       );
       Input<Object?> rows(List<String> d) => Input.field(
-        Field.orDefault(VouchedText('rows'), Schema.list(Schema.string()), d),
+        Field.orDefault(
+          VouchedText.constant('rows'),
+          Schema.list(Schema.string()),
+          d,
+        ),
       );
       expect(() => withInput(rows(over), text('x')), throwsArgumentError);
       final under = over.sublist(1);
@@ -578,8 +607,11 @@ void main() {
   test("the schema the model is offered states TEL's ceilings", () {
     final tool = withInput(
       Input.fields2(
-        Field(VouchedText('note'), Schema.string()),
-        Field(VouchedText('tags'), Schema.list(Schema.string(maxLength: 8))),
+        Field(VouchedText.constant('note'), Schema.string()),
+        Field(
+          VouchedText.constant('tags'),
+          Schema.list(Schema.string(maxLength: .constant(8))),
+        ),
         (a, b) => (a, b),
       ),
       text('x'),

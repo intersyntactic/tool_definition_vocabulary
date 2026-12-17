@@ -22,8 +22,8 @@ final closeIssue = ToolSpec<CloseIssue, String>(
   name: ToolName.of('issue_close'),
   description: 'Close an issue, saying why.',
   input: .fields2(
-    Field(VouchedText('number'), .integer(minimum: 1), description: 'The issue.'),
-    Field(VouchedText('comment'), .string(minLength: 1), description: 'Why it closes.'),
+    Field(VouchedText.constant('number'), .integer(minimum: .constant(1)), description: 'The issue.'),
+    Field(VouchedText.constant('comment'), .string(minLength: .constant(1)), description: 'Why it closes.'),
     CloseIssue.new,
   ),
   output: .text,
@@ -36,7 +36,7 @@ description, so the rules the model is told are the rules it is held to.
 
 A refusal names the schema's own fields and states its bounds, never text
 the model wrote. A field's name is a `VouchedText` from checked_json, written
-in the code (`VouchedText('number')`) or read from a schema someone vouched
+in the code (`VouchedText.constant('number')`) or read from a schema someone vouched
 for. A key the model sent that the schema lacks is named by its position
 (`{0}`). Keys are written sorted, as checked_json writes every object, so
 the model sees a schema's fields in name order. `required` is sorted too,

@@ -6,7 +6,11 @@ final echo = ToolSpec<String, String>(
   name: ToolName.of('echo'),
   description: 'Say the text back.',
   input: .field(
-    Field(VouchedText('text'), .string(), description: 'What to say back.'),
+    Field(
+      VouchedText.constant('text'),
+      .string(),
+      description: 'What to say back.',
+    ),
   ),
   output: .text,
 );

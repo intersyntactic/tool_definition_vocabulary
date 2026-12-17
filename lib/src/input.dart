@@ -459,11 +459,24 @@ final class Schema<T> {
 
   /// A string, [minLength] to [maxLength] code points long. An [ArgumentError]
   /// for a negative bound, which JSON Schema has no meaning for.
-  static Schema<String> string({int? minLength, int? maxLength}) {
-    _count(minLength, 'minLength');
-    _count(maxLength, 'maxLength');
-    _ordered(minLength, maxLength, 'maxLength');
+  static Schema<String> string({
+    VouchedNumber? minLength,
+    VouchedNumber? maxLength,
+  }) {
     final wanted = WantedPhrase.stringOfCodePoints(minLength, maxLength);
+    return _string(
+      _count(minLength, 'minLength'),
+      _count(maxLength, 'maxLength'),
+      wanted,
+    );
+  }
+
+  static Schema<String> _string(
+    int? minLength,
+    int? maxLength,
+    WantedPhrase wanted,
+  ) {
+    _ordered(minLength, maxLength, 'maxLength');
     return Schema._(
       {'type': 'string', 'minLength': ?minLength, 'maxLength': ?maxLength},
       wanted,
@@ -478,11 +491,17 @@ final class Schema<T> {
   /// A whole number from [minimum] to [maximum], as [wholeNumber] reads one,
   /// and never past ±[WholeNumber.max], the most every platform and TEL hold
   /// exactly. An [ArgumentError] for a bound past it.
-  static Schema<int> integer({int? minimum, int? maximum}) {
-    _whole(minimum, 'minimum');
-    _whole(maximum, 'maximum');
-    _ordered(minimum, maximum, 'maximum');
+  static Schema<int> integer({VouchedNumber? minimum, VouchedNumber? maximum}) {
     final wanted = WantedPhrase.integerFrom(minimum, maximum);
+    return _integer(
+      _whole(minimum, 'minimum'),
+      _whole(maximum, 'maximum'),
+      wanted,
+    );
+  }
+
+  static Schema<int> _integer(int? minimum, int? maximum, WantedPhrase wanted) {
+    _ordered(minimum, maximum, 'maximum');
     return Schema._(
       {'type': 'integer', 'minimum': ?minimum, 'maximum': ?maximum},
       wanted,
@@ -546,13 +565,22 @@ final class Schema<T> {
   /// A list of [items], [minItems] to [maxItems] long.
   static Schema<List<E>> list<E>(
     Schema<E> items, {
+    VouchedNumber? minItems,
+    VouchedNumber? maxItems,
+  }) => _list(
+    items,
+    _count(minItems, 'minItems'),
+    _count(maxItems, 'maxItems'),
+    WantedPhrase.listOfItems(minItems, maxItems),
+  );
+
+  static Schema<List<E>> _list<E>(
+    Schema<E> items,
     int? minItems,
     int? maxItems,
-  }) {
-    _count(minItems, 'minItems');
-    _count(maxItems, 'maxItems');
+    WantedPhrase wanted,
+  ) {
     _ordered(minItems, maxItems, 'maxItems');
-    final wanted = WantedPhrase.listOfItems(minItems, maxItems);
     final write = items._write;
     return Schema._(
       {
@@ -603,6 +631,9 @@ final class Schema<T> {
       final n? when _within(n, -WholeNumber.max, WholeNumber.max) => n,
       _ => null,
     };
+    // [checked]'s number as the schema vouches for it; null when absent.
+    VouchedNumber? vouchedFor(VouchedJsonValue? field, int? checked) =>
+        checked == null ? null : field?.asVouchedInteger();
     // Whether each of [keys] is absent or reads as non-null.
     bool fits(List<String> keys, Object? Function(String) read) =>
         keys.every((k) => !json.has(k) || read(k) != null);
@@ -629,12 +660,32 @@ final class Schema<T> {
           when only(const {'minLength', 'maxLength'}, count) &&
               _inOrder(count('minLength'), count('maxLength')) =>
         _asJson(
-          string(minLength: count('minLength'), maxLength: count('maxLength')),
+          string(
+            minLength: vouchedFor(
+              vouched.fieldOrNull('minLength'),
+              count('minLength'),
+            ),
+            maxLength: vouchedFor(
+              vouched.fieldOrNull('maxLength'),
+              count('maxLength'),
+            ),
+          ),
         ),
       _JsonType.integer
           when only(const {'minimum', 'maximum'}, bound) &&
               _inOrder(bound('minimum'), bound('maximum')) =>
-        _asJson(integer(minimum: bound('minimum'), maximum: bound('maximum'))),
+        _asJson(
+          integer(
+            minimum: vouchedFor(
+              vouched.fieldOrNull('minimum'),
+              bound('minimum'),
+            ),
+            maximum: vouchedFor(
+              vouched.fieldOrNull('maximum'),
+              bound('maximum'),
+            ),
+          ),
+        ),
       _JsonType.boolean when _only(json, const {'type'}) => _asJson(boolean()),
       _JsonType.array
           when _only(json, const {'type', 'items', 'minItems', 'maxItems'}) &&
@@ -645,8 +696,14 @@ final class Schema<T> {
             final items? => _asJson(
               list(
                 items,
-                minItems: count('minItems'),
-                maxItems: count('maxItems'),
+                minItems: vouchedFor(
+                  vouched.fieldOrNull('minItems'),
+                  count('minItems'),
+                ),
+                maxItems: vouchedFor(
+                  vouched.fieldOrNull('maxItems'),
+                  count('maxItems'),
+                ),
               ),
               hasJsonForm: items._write != null,
             ),
@@ -728,11 +785,21 @@ VouchedJsonValue _stillVouched(JsonObject json) =>
 
 /// Refuses a length or item count that is negative, or past [WholeNumber.max]
 /// where the schema written could not be read back.
-void _count(int? n, String name) {
+int? _count(VouchedNumber? vouched, String name) {
+  final n = _int(vouched, name);
   if (n != null && !_within(n, 0, WholeNumber.max)) {
     throw ArgumentError.value(n, name, 'is not 0 to ${WholeNumber.max}');
   }
+  return n;
 }
+
+/// [vouched] as a whole number; an [ArgumentError] for a fraction.
+int? _int(VouchedNumber? vouched, String name) => switch (vouched?.value) {
+  null => null,
+  final int n => n,
+  final double d =>
+    wholeNumber(d) ?? (throw ArgumentError.value(d, name, 'is not whole')),
+};
 
 /// Refuses a lower bound above its upper one, which no value can meet.
 void _ordered(int? lo, int? hi, String name) {
@@ -744,10 +811,12 @@ void _ordered(int? lo, int? hi, String name) {
 bool _inOrder(int? lo, int? hi) => lo == null || hi == null || lo <= hi;
 
 /// Refuses a bound past ±[WholeNumber.max], which no value read can meet.
-void _whole(int? n, String name) {
+int? _whole(VouchedNumber? vouched, String name) {
+  final n = _int(vouched, name);
   if (n != null && !_within(n, -WholeNumber.max, WholeNumber.max)) {
     throw ArgumentError.value(n, name, 'is past ±${WholeNumber.max}');
   }
+  return n;
 }
 
 bool _within(int n, int? lo, int? hi) =>

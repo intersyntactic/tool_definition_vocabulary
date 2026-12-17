@@ -25,6 +25,7 @@ export 'package:checked_json/checked_json.dart'
         JsonObject,
         JsonValue,
         VouchedJsonValue,
+        VouchedNumber,
         VouchedText;
 export 'package:is_model_vocabulary/is_model_vocabulary.dart'
     show OfferedTool, ToolName;

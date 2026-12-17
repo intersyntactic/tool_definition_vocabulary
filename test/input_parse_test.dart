@@ -536,6 +536,17 @@ void main() {
     );
   });
 
+  test('a bound given as a double, even a whole one, is refused when made', () {
+    expect(
+      () => Schema.integer(maximum: const VouchedNumber.constant(3.0)),
+      throwsArgumentError,
+    );
+    expect(
+      () => Schema.string(maxLength: const VouchedNumber.constant(2.0)),
+      throwsArgumentError,
+    );
+  });
+
   test('a negative length or item count is refused when made', () {
     expect(() => Schema.string(minLength: .constant(-1)), throwsArgumentError);
     expect(

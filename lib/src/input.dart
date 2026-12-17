@@ -34,8 +34,10 @@ final class Input<I> {
   /// The JSON Schema of the object, built from the fields.
   late final JsonObject schema = JsonObject.of(_schema());
 
-  /// [schema], vouched for: each field's name and choices were vouched for
-  /// when the field was made, and the rest is this library's own words.
+  /// [schema], vouched for: each field's name, choices and bounds were
+  /// vouched for when the field was made, and its descriptions and defaults
+  /// are the module's or the operator's. A description or default must
+  /// never be text a model wrote.
   late final VouchedJsonValue vouchedSchema =
       VouchedJsonValue.notWrittenBySender(schema);
 
@@ -315,8 +317,8 @@ final class Input<I> {
 /// shows the model.
 final class Field<T> {
   /// A required field, named [name], which is written in the code
-  /// (`VouchedText('query')`) or read from a vouched schema, so a refusal may
-  /// name it.
+  /// (`VouchedText.constant('query')`) or read from a vouched schema, so a
+  /// refusal may name it.
   Field(VouchedText name, Schema<T> schema, {String? description})
     : _name = name,
       _property = {...schema._json, 'description': ?description},
@@ -448,7 +450,7 @@ final class Schema<T> {
 
   final Map<String, Object?> _json;
 
-  /// What a value must be, as a phrase: `an integer from 1`.
+  /// What a value must be, as a phrase: `an integer of at least 1`.
   final WantedPhrase _wanted;
   final T Function(Object? value, FieldPath at) _read;
 
@@ -793,12 +795,12 @@ int? _count(VouchedNumber? vouched, String name) {
   return n;
 }
 
-/// [vouched] as a whole number; an [ArgumentError] for a fraction.
+/// [vouched] as an int; an [ArgumentError] for a double, even a whole one,
+/// whose refusal would read `3.0` where the schema shows `3`.
 int? _int(VouchedNumber? vouched, String name) => switch (vouched?.value) {
   null => null,
   final int n => n,
-  final double d =>
-    wholeNumber(d) ?? (throw ArgumentError.value(d, name, 'is not whole')),
+  final double d => throw ArgumentError.value(d, name, 'is not an int'),
 };
 
 /// Refuses a lower bound above its upper one, which no value can meet.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+
+- Breaking: is_tool_expression_vocabulary ^0.4.0 and checked_json ^0.7.6.
+  The re-exported `ParameterName` and `RecordKey` name their rules
+  `.rules` (was `.limits`), and with `Value`'s text they refuse lone
+  surrogates and noncharacters, so only values built in Dart change.
+- checked_json ^0.7.6 refuses a JSON object of more than 512 keys read
+  from outside.
+
 ## 0.13.1
 
 - is_model_vocabulary ^0.10.0, which names a model's account where it

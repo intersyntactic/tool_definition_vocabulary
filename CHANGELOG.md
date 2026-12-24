@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.2
+
+- A tool may propose a run of a program named in its definition:
+  `OneActionTool.run(program: …)`, written
+  `["propose", "run", <program>, <expression>]`, with `program` a
+  `ProgramName` from is_program_request_vocabulary ^0.8.0.
+  The model chooses only the run's input.
+- `OneActionTool.of` refuses `run`, and `parse` refuses a run that names
+  no program, or a program on any other action.
+
 ## 0.13.1
 
 - is_model_vocabulary ^0.10.0, which names a model's account where it

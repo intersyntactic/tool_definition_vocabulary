@@ -47,7 +47,10 @@ const _allowedPackages = {
   'is_shapes',
   'is_account_vocabulary',
   'is_model_vocabulary',
+  'is_node_vocabulary',
   'is_outcome_vocabulary',
+  'is_program_request_vocabulary',
+  'is_relative_path_vocabulary',
   'is_tool_expression_vocabulary',
 };
 

@@ -103,7 +103,45 @@ Set<String> _runtimePackages() {
   return found;
 }
 
+/// Packages lib/ still exports from, until the next breaking release drops
+/// them. No package joins this set: a user of a type imports its package.
+const _exportedUntilNextBreakingRelease = {
+  'checked_json',
+  'is_model_vocabulary',
+  'is_tool_expression_vocabulary',
+};
+
 void main() {
+  test('lib/ exports no other package', () {
+    final exported = <String>[];
+    for (final file in Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      final unit = parseString(
+        content: file.readAsStringSync(),
+        throwIfDiagnostics: false,
+      ).unit;
+      for (final export in unit.directives.whereType<ExportDirective>()) {
+        for (final literal in [
+          export.uri,
+          for (final branch in export.configurations) branch.uri,
+        ]) {
+          final uri = Uri.parse(literal.stringValue ?? 'unreadable:');
+          if (uri.scheme == '') continue;
+          final package = uri.scheme == 'package'
+              ? uri.pathSegments.first
+              : '$uri';
+          if (package != 'is_tool_definition_vocabulary' &&
+              !_exportedUntilNextBreakingRelease.contains(package)) {
+            exported.add('${file.path}: $package');
+          }
+        }
+      }
+    }
+    expect(exported, isEmpty);
+  });
+
   test('shared contracts do not import runners, tools, clients or effects', () {
     final violations = <String>[];
     for (final file in Directory(

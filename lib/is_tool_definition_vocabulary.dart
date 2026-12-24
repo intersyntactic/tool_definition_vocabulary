@@ -29,8 +29,6 @@ export 'package:checked_json/checked_json.dart'
         VouchedText;
 export 'package:is_model_vocabulary/is_model_vocabulary.dart'
     show OfferedTool, ToolName;
-export 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart'
-    show ProgramName;
 export 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'
     show Expression, ParameterName, RecordKey, Value;
 

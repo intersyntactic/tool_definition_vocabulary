@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart'
+    show ProgramName;
 import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart';
 import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart';
 import 'package:test/test.dart';

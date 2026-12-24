@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0
+
+- Breaking: no other package's types are exported. Import
+  `checked_json` for `JsonFieldException`, `JsonObject`, `JsonValue`,
+  `VouchedJsonValue`, `VouchedNumber` and `VouchedText`;
+  `is_model_vocabulary` for `OfferedTool` and `ToolName`; and
+  `is_tool_expression_vocabulary` for `Expression`, `ParameterName`,
+  `RecordKey` and `Value`.
+
 ## 0.14.0
 
 - Breaking: is_tool_expression_vocabulary ^0.4.0 and checked_json ^0.7.6.

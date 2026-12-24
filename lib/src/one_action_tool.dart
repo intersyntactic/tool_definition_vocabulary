@@ -207,7 +207,7 @@ final class OneActionTool {
     };
     return parsed == null ||
             _unbound(parsed.actionInput, parsed.input) != null ||
-            !check._accepts(parsed.action, parsed.actionInput)
+            !check._accepts(parsed.action, parsed.program, parsed.actionInput)
         ? null
         : parsed;
   }
@@ -236,24 +236,43 @@ final class OneActionTool {
 final class ProposalCheck {
   /// Checks with [accepts], which says whether [action] may be proposed
   /// with the answer of [input], an expression that refers to no parameter.
-  /// A run's program is not passed to it: it is checked where the run is
-  /// proposed, with the action read whole.
+  /// It is not shown a run's program; [ProposalCheck.withProgram] is.
   const ProposalCheck(
     bool Function(ActionName action, Expression input) accepts,
-  ) : _check = accepts;
+  ) : _check = accepts,
+      _checkWithProgram = null;
 
-  const ProposalCheck._none() : _check = null;
+  /// Checks with [accepts], which is also given the program a run starts,
+  /// null for every other action, so it can read the proposal whole.
+  const ProposalCheck.withProgram(
+    bool Function(ActionName action, ProgramName? program, Expression input)
+    accepts,
+  ) : _check = null,
+      _checkWithProgram = accepts;
+
+  const ProposalCheck._none() : _check = null, _checkWithProgram = null;
 
   /// Reads a tool without checking its proposal, for a reader that checks
   /// each tool itself.
   static const none = ProposalCheck._none();
 
   final bool Function(ActionName action, Expression input)? _check;
+  final bool Function(
+    ActionName action,
+    ProgramName? program,
+    Expression input,
+  )?
+  _checkWithProgram;
 
-  bool _accepts(ActionName action, Expression actionInput) => switch (_check) {
-    null => true,
+  bool _accepts(
+    ActionName action,
+    ProgramName? program,
+    Expression actionInput,
+  ) => switch ((_check, _checkWithProgram)) {
     _ when _parameters(actionInput).isNotEmpty => true,
-    final check => check(action, actionInput),
+    (final check?, _) => check(action, actionInput),
+    (_, final check?) => check(action, program, actionInput),
+    (null, null) => true,
   };
 }
 

@@ -168,6 +168,33 @@ void main() {
       expect(seen, [ActionName.parse('run')]);
     });
 
+    test('is checked with its program by a check that takes one', () {
+      final seen = <(ActionName, ProgramName?)>[];
+      final tool = OneActionTool.run(
+        name: ToolName.of('t'),
+        description: 'd',
+        input: Input.none,
+        program: markdownToDocx,
+        actionInput: text('x'),
+      );
+      final onlyPandoc = ProposalCheck.withProgram((action, program, _) {
+        seen.add((action, program));
+        return program == ProgramName.parse('pandoc');
+      });
+      expect(
+        OneActionTool.parse(vouched(sent(tool.toJson())), check: onlyPandoc),
+        isNull,
+      );
+      expect(
+        OneActionTool.parse(
+          vouched(sent(listCaseFolder().toJson())),
+          check: onlyPandoc,
+        ),
+        isNull,
+      );
+      expect(seen, [(ActionName.parse('run')!, markdownToDocx), (fetch, null)]);
+    });
+
     group('is not read from steps', () {
       final good = writeDocxTool().toJson().asUncheckedMap();
       final expression = runInput.toJson();

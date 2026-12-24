@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:checked_json/checked_json.dart';
+import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart';
 
 enum Mode { list, stage }

@@ -10,6 +10,8 @@ which fail if anything this package needs at run time is not a named
 vocabulary or checked_json.
 
 ```dart
+import 'package:checked_json/checked_json.dart';
+import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart';
 
 final class CloseIssue {
@@ -103,11 +105,11 @@ first however the fields were declared.
   for a tool whose answer is already the text. Only an answer is rendered
   here: a call that failed has no `O`, and whoever runs the call reports its
   failure itself.
-- `JsonObject` and `JsonFieldException`, re-exported from `checked_json`
-  because this library's own API takes, returns and throws them, so a
-  package that depends on this one alone can name both. Nothing else of
-  `checked_json` is re-exported: a type that only passes through is its
-  owner's to hand on.
+- No other package's types are exported. A user names `JsonObject`,
+  `VouchedText` and the rest from `checked_json`, `ToolName` and
+  `OfferedTool` from `is_model_vocabulary`, and `Expression`,
+  `ParameterName`, `RecordKey` and `Value` from
+  `is_tool_expression_vocabulary`, each imported and depended on itself.
 - `O` is a shape, and the model never sees the type itself, since the
   Messages API's tool shape has no return type. Whoever attaches the code
   that answers a call does it through the definition, so the analyzer checks

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0
+
+- Breaking: no other package's types are exported. Import
+  `checked_json` for `JsonFieldException`, `JsonObject`, `JsonValue`,
+  `VouchedJsonValue`, `VouchedNumber` and `VouchedText`;
+  `is_model_vocabulary` for `OfferedTool` and `ToolName`; and
+  `is_tool_expression_vocabulary` for `Expression`, `ParameterName`,
+  `RecordKey` and `Value`.
+
 ## 0.14.1
 
 - 0.13.2's run tools on the 0.14 line: `OneActionTool.run(program: …)`,

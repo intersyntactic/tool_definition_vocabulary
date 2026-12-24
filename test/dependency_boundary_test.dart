@@ -105,14 +105,6 @@ Set<String> _runtimePackages() {
   return found;
 }
 
-/// Packages lib/ still exports from, until the next breaking release drops
-/// them. No package joins this set: a user of a type imports its package.
-const _exportedUntilNextBreakingRelease = {
-  'checked_json',
-  'is_model_vocabulary',
-  'is_tool_expression_vocabulary',
-};
-
 void main() {
   test('lib/ exports no other package', () {
     final exported = <String>[];
@@ -131,12 +123,9 @@ void main() {
         ]) {
           final uri = Uri.parse(literal.stringValue ?? 'unreadable:');
           if (uri.scheme == '') continue;
-          final package = uri.scheme == 'package'
-              ? uri.pathSegments.first
-              : '$uri';
-          if (package != 'is_tool_definition_vocabulary' &&
-              !_exportedUntilNextBreakingRelease.contains(package)) {
-            exported.add('${file.path}: $package');
+          if (uri.scheme != 'package' ||
+              uri.pathSegments.first != 'is_tool_definition_vocabulary') {
+            exported.add('${file.path}: $uri');
           }
         }
       }

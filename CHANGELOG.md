@@ -4,11 +4,13 @@
 
 - 0.13.2's run tools on the 0.14 line: `OneActionTool.run(program: …)`,
   written `["propose", "run", <program>, <expression>]`, with `program` a
-  `ProgramName` from is_program_request_vocabulary ^0.8.0. The model
+  `ProgramName` from is_program_request_vocabulary ^0.9.0. The model
   chooses only the run's input. `OneActionTool.of` refuses `run`, and
   `parse` refuses a run that names no program, or a program on any other
   action.
 - `ProposalCheck.withProgram` is also shown the program a run starts.
+- is_model_vocabulary ^0.11.1. This package uses only `ToolName` and
+  `OfferedTool` from it, which are unchanged.
 
 ## 0.14.0
 

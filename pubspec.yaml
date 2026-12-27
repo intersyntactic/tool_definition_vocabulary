@@ -3,7 +3,7 @@ description: >-
   An intersyntactic tool's definition, as it is offered to a model: its
   name, description, input and output, and the types of what a call takes
   and returns.
-version: 0.14.0
+version: 0.14.1
 repository: https://github.com/intersyntactic/tool_definition_vocabulary
 
 environment:
@@ -12,6 +12,7 @@ environment:
 dependencies:
   checked_json: ^0.7.6
   is_model_vocabulary: ^0.10.0
+  is_program_request_vocabulary: ^0.8.0
   is_tool_expression_vocabulary: ^0.4.0
 
 dev_dependencies:

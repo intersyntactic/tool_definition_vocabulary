@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart'
+    show ProgramName;
 import 'package:is_tool_definition_vocabulary/is_tool_definition_vocabulary.dart';
 import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart';
 import 'package:test/test.dart';
@@ -86,6 +88,159 @@ void main() {
       expect(read!.actionInput, tool.actionInput);
       expect(jsonEncode(read.toJson()), jsonEncode(wire));
     }
+  });
+
+  group('a run', () {
+    final markdownToDocx = ProgramName.parse('markdown_to_docx')!;
+    final writeDocx = Input.fields2(
+      Field(VouchedText.constant('markdown'), Schema.string()),
+      Field(VouchedText.constant('path'), Schema.string()),
+      (markdown, path) => (markdown, path),
+    );
+    final runInput = record({
+      'markdown': parameter('markdown'),
+      'path': parameter('path'),
+    });
+    OneActionTool writeDocxTool() => .run(
+      name: ToolName.of('write_docx'),
+      description: 'Writes a Word document from Markdown.',
+      input: writeDocx,
+      program: markdownToDocx,
+      actionInput: runInput,
+    );
+
+    test('names its program between the action and the expression', () {
+      final steps = writeDocxTool().toJson().asUncheckedMap()['steps'];
+      expect(
+        jsonEncode(steps),
+        jsonEncode(['propose', 'run', 'markdown_to_docx', runInput.toJson()]),
+      );
+    });
+
+    test('is read back from the wire as the same tool, program and all', () {
+      final wire = writeDocxTool().toJson();
+      final read = OneActionTool.parse(vouched(sent(wire)), check: .none)!;
+      expect(read.action, ActionName.parse('run'));
+      expect(read.program, markdownToDocx);
+      expect(read.actionInput, runInput);
+      expect(jsonEncode(read.toJson()), jsonEncode(wire));
+    });
+
+    test('is the only action with a program', () {
+      expect(listCaseFolder().program, isNull);
+      final read = OneActionTool.parse(
+        vouched(sent(listCaseFolder().toJson())),
+        check: .none,
+      )!;
+      expect(read.program, isNull);
+    });
+
+    test('is not made by OneActionTool.of, which has no program to give', () {
+      expect(
+        () => OneActionTool.of(
+          name: ToolName.of('t'),
+          description: 'd',
+          input: writeDocx,
+          action: ActionName.parse('run')!,
+          actionInput: runInput,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('is checked by the proposal check as a run', () {
+      final seen = <ActionName>[];
+      final tool = OneActionTool.run(
+        name: ToolName.of('t'),
+        description: 'd',
+        input: Input.none,
+        program: markdownToDocx,
+        actionInput: text('x'),
+      );
+      final read = OneActionTool.parse(
+        vouched(sent(tool.toJson())),
+        check: ProposalCheck((action, _) {
+          seen.add(action);
+          return false;
+        }),
+      );
+      expect(read, isNull);
+      expect(seen, [ActionName.parse('run')]);
+    });
+
+    test('is checked with its program by a check that takes one', () {
+      final seen = <(ActionName, ProgramName?)>[];
+      final tool = OneActionTool.run(
+        name: ToolName.of('t'),
+        description: 'd',
+        input: Input.none,
+        program: markdownToDocx,
+        actionInput: text('x'),
+      );
+      final onlyPandoc = ProposalCheck.withProgram((action, program, _) {
+        seen.add((action, program));
+        return program == ProgramName.parse('pandoc');
+      });
+      expect(
+        OneActionTool.parse(vouched(sent(tool.toJson())), check: onlyPandoc),
+        isNull,
+      );
+      expect(
+        OneActionTool.parse(
+          vouched(sent(listCaseFolder().toJson())),
+          check: onlyPandoc,
+        ),
+        isNull,
+      );
+      expect(seen, [(ActionName.parse('run')!, markdownToDocx), (fetch, null)]);
+    });
+
+    group('is not read from steps', () {
+      final good = writeDocxTool().toJson().asUncheckedMap();
+      final expression = runInput.toJson();
+      final refused = <String, List<Object?>>{
+        'naming no program': ['propose', 'run', expression],
+        'naming a path': ['propose', 'run', '/bin/sh', expression],
+        'naming a program with an argument': [
+          'propose',
+          'run',
+          'git status',
+          expression,
+        ],
+        'naming a blank program': ['propose', 'run', '', expression],
+        'naming a program that is not a string': [
+          'propose',
+          'run',
+          ['markdown_to_docx'],
+          expression,
+        ],
+        'naming two programs': [
+          'propose',
+          'run',
+          'markdown_to_docx',
+          'pandoc',
+          expression,
+        ],
+        'naming a program for another action': [
+          'propose',
+          'fetch',
+          'markdown_to_docx',
+          expression,
+        ],
+      };
+      for (final MapEntry(key: label, value: steps) in refused.entries) {
+        test(
+          label,
+          () => expect(
+            OneActionTool.parse(
+              vouched(sent({...good, 'steps': steps})),
+              check: .none,
+            ),
+            isNull,
+          ),
+        );
+      }
+    });
   });
 
   group("a call's arguments", () {

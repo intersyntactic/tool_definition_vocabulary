@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1
+
+- 0.13.2's run tools on the 0.14 line: `OneActionTool.run(program: …)`,
+  written `["propose", "run", <program>, <expression>]`, with `program` a
+  `ProgramName` from is_program_request_vocabulary ^0.8.0. The model
+  chooses only the run's input. `OneActionTool.of` refuses `run`, and
+  `parse` refuses a run that names no program, or a program on any other
+  action.
+- `ProposalCheck.withProgram` is also shown the program a run starts.
+
 ## 0.14.0
 
 - Breaking: is_tool_expression_vocabulary ^0.4.0 and checked_json ^0.7.6.
@@ -8,6 +18,17 @@
   surrogates and noncharacters, so only values built in Dart change.
 - checked_json ^0.7.6 refuses a JSON object of more than 512 keys read
   from outside.
+
+## 0.13.2
+
+- A tool may propose a run of a program named in its definition:
+  `OneActionTool.run(program: …)`, written
+  `["propose", "run", <program>, <expression>]`, with `program` a
+  `ProgramName` from is_program_request_vocabulary ^0.8.0.
+  The model chooses only the run's input.
+- `OneActionTool.of` refuses `run`, and `parse` refuses a run that names
+  no program, or a program on any other action.
+- `ProposalCheck.withProgram` is also shown the program a run starts.
 
 ## 0.13.1
 

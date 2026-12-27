@@ -1,16 +1,21 @@
 import 'package:checked_json/checked_json.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
+import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart'
+    show ProgramName;
 import 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart';
 
 import 'input.dart';
 
 /// A tool sent as data whose steps propose one action: the kind of
-/// [action], and the [actionInput] expression whose answer is its input.
+/// [action], for a `run` the [program] it starts, and the [actionInput]
+/// expression whose answer is its input.
 ///
 /// On the wire it is one JSON object, `name`, `description`,
 /// `inputSchema` and `steps`, where `steps` is
-/// `["propose", <action>, <expression>]` and the expression is TEL's, as
-/// is_tool_expression_vocabulary writes it. The action is named by its kind's
+/// `["propose", <action>, <expression>]`, or for a run
+/// `["propose", "run", <program>, <expression>]`, and the expression is
+/// TEL's, as is_tool_expression_vocabulary writes it. A run's program is
+/// fixed in the definition, so a call chooses only its input. The action is named by its kind's
 /// wire tag; whoever runs the tool evaluates the expression with TEL, the
 /// call's fields as its arguments, and reads the answer with that kind's own
 /// reader. So this package neither evaluates nor knows an action.
@@ -24,6 +29,7 @@ final class OneActionTool {
     this.description,
     this.input,
     this.action,
+    this.program,
     this.actionInput,
   );
 
@@ -37,6 +43,10 @@ final class OneActionTool {
   /// The kind of action a call proposes.
   final ActionName action;
 
+  /// The program a `run` starts, named in the definition; null for every
+  /// other kind of action. Never null when [action] is `run`.
+  final ProgramName? program;
+
   /// The expression whose answer, given a call's fields as its arguments, is
   /// the action's input.
   final Expression actionInput;
@@ -44,8 +54,9 @@ final class OneActionTool {
   /// The tool made in Dart, from the [input] its module built, with TEL's
   /// ceilings written into its schema (see [_readWithinTel]). An
   /// [ArgumentError] when a field's name, a bound or a default is not one
-  /// TEL can hold, or [actionInput] refers to a field that some read of
-  /// [input] gives no value for.
+  /// TEL can hold, [actionInput] refers to a field that some read of
+  /// [input] gives no value for, or [action] is `run`, which
+  /// [OneActionTool.run] makes.
   factory OneActionTool.of({
     required ToolName name,
     required String description,
@@ -53,6 +64,35 @@ final class OneActionTool {
     required ActionName action,
     required Expression actionInput,
   }) {
+    if (action == _run) {
+      throw ArgumentError.value(
+        action,
+        'action',
+        'is a run, which names its program: use OneActionTool.run',
+      );
+    }
+    return _made(name, description, input, action, null, actionInput);
+  }
+
+  /// A tool whose calls each start [program], given the answer of
+  /// [actionInput] as its arguments. The model chooses only the input; the
+  /// program is this definition's. Refused as [OneActionTool.of] says.
+  factory OneActionTool.run({
+    required ToolName name,
+    required String description,
+    required Input<Object?> input,
+    required ProgramName program,
+    required Expression actionInput,
+  }) => _made(name, description, input, _run, program, actionInput);
+
+  static OneActionTool _made(
+    ToolName name,
+    String description,
+    Input<Object?> input,
+    ActionName action,
+    ProgramName? program,
+    Expression actionInput,
+  ) {
     if (_nameTelCannotHold(input.schema) case final field?) {
       throw ArgumentError.value(
         field,
@@ -80,7 +120,14 @@ final class OneActionTool {
         'refers to a field that is neither required nor given a default',
       );
     }
-    return OneActionTool._(name, description, read, action, actionInput);
+    return OneActionTool._(
+      name,
+      description,
+      read,
+      action,
+      program,
+      actionInput,
+    );
   }
 
   /// What the model is shown of this tool.
@@ -153,14 +200,14 @@ final class OneActionTool {
         final name?,
         final String description,
         final input?,
-        (final action, final actionInput)?,
+        (final action, final program, final actionInput)?,
       ) =>
-        OneActionTool._(name, description, input, action, actionInput),
+        OneActionTool._(name, description, input, action, program, actionInput),
       _ => null,
     };
     return parsed == null ||
             _unbound(parsed.actionInput, parsed.input) != null ||
-            !check._accepts(parsed.action, parsed.actionInput)
+            !check._accepts(parsed.action, parsed.program, parsed.actionInput)
         ? null
         : parsed;
   }
@@ -171,7 +218,12 @@ final class OneActionTool {
     'name': name.value,
     'description': description,
     'inputSchema': input.schema,
-    'steps': [_propose, action.value, actionInput.toJson()],
+    'steps': [
+      _propose,
+      action.value,
+      if (program case final program?) program.toJson(),
+      actionInput.toJson(),
+    ],
   });
 }
 
@@ -184,36 +236,64 @@ final class OneActionTool {
 final class ProposalCheck {
   /// Checks with [accepts], which says whether [action] may be proposed
   /// with the answer of [input], an expression that refers to no parameter.
+  /// It is not shown a run's program; [ProposalCheck.withProgram] is.
   const ProposalCheck(
     bool Function(ActionName action, Expression input) accepts,
-  ) : _check = accepts;
+  ) : _check = accepts,
+      _checkWithProgram = null;
 
-  const ProposalCheck._none() : _check = null;
+  /// Checks with [accepts], which is also given the program a run starts,
+  /// null for every other action, so it can read the proposal whole.
+  const ProposalCheck.withProgram(
+    bool Function(ActionName action, ProgramName? program, Expression input)
+    accepts,
+  ) : _check = null,
+      _checkWithProgram = accepts;
+
+  const ProposalCheck._none() : _check = null, _checkWithProgram = null;
 
   /// Reads a tool without checking its proposal, for a reader that checks
   /// each tool itself.
   static const none = ProposalCheck._none();
 
   final bool Function(ActionName action, Expression input)? _check;
+  final bool Function(
+    ActionName action,
+    ProgramName? program,
+    Expression input,
+  )?
+  _checkWithProgram;
 
-  bool _accepts(ActionName action, Expression actionInput) => switch (_check) {
-    null => true,
+  bool _accepts(
+    ActionName action,
+    ProgramName? program,
+    Expression actionInput,
+  ) => switch ((_check, _checkWithProgram)) {
     _ when _parameters(actionInput).isNotEmpty => true,
-    final check => check(action, actionInput),
+    (final check?, _) => check(action, actionInput),
+    (_, final check?) => check(action, program, actionInput),
+    (null, null) => true,
   };
 }
 
-/// The action and expression [steps] propose; null for anything else.
-(ActionName, Expression)? _proposal(Object? steps) => switch (steps) {
-  [_propose, final String action, final expression] => switch ((
-    ActionName.parse(action),
-    _expression(expression),
-  )) {
-    (final action?, final expression?) => (action, expression),
-    _ => null,
-  },
-  _ => null,
-};
+/// The action, a run's program, and the expression [steps] propose; null
+/// for anything else, a run that names no program among it.
+(ActionName, ProgramName?, Expression)? _proposal(Object? steps) =>
+    switch (steps) {
+      [_propose, final String action, final expression]
+          when action != _run.value =>
+        switch ((ActionName.parse(action), _expression(expression))) {
+          (final action?, final expression?) => (action, null, expression),
+          _ => null,
+        },
+      [_propose, final String action, final String program, final expression]
+          when action == _run.value =>
+        switch ((ProgramName.parse(program), _expression(expression))) {
+          (final program?, final expression?) => (_run, program, expression),
+          _ => null,
+        },
+      _ => null,
+    };
 
 /// The expression [json] spells, or null when TEL refuses it.
 Expression? _expression(Object? json) {
@@ -351,3 +431,6 @@ final class ActionName {
 
 /// The form `steps` is written in.
 const _propose = 'propose';
+
+/// The kind of action that starts a program, and alone names one.
+const _run = ActionName._('run');

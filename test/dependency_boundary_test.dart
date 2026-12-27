@@ -56,6 +56,8 @@ const _allowedPackages = {
 
 /// Packages only a dependency may bring in, never imported by lib/ itself.
 const _allowedOnlyThroughDependencies = {
+  // is_model_vocabulary's entries for a model's streamed text, from 0.11.1.
+  'is_logbook_vocabulary',
   // checked_json's annotations (@mustBeConst), with no code that runs.
   'meta',
   // TEL's count of grapheme clusters in a name: text, with no effects.

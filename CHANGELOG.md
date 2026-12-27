@@ -9,6 +9,8 @@
   `parse` refuses a run that names no program, or a program on any other
   action.
 - `ProposalCheck.withProgram` is also shown the program a run starts.
+- is_model_vocabulary ^0.11.0. This package uses only `ToolName` and
+  `OfferedTool` from it, which are unchanged.
 
 ## 0.14.0
 

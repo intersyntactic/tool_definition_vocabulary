@@ -16,22 +16,6 @@ import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'src/input.dart';
 import 'src/output.dart';
 
-// The types this library's own API takes, returns and throws, so a package
-// that depends on this one alone can name them. Only these: the rest of
-// each package is not this library's to hand on.
-export 'package:checked_json/checked_json.dart'
-    show
-        JsonFieldException,
-        JsonObject,
-        JsonValue,
-        VouchedJsonValue,
-        VouchedNumber,
-        VouchedText;
-export 'package:is_model_vocabulary/is_model_vocabulary.dart'
-    show OfferedTool, ToolName;
-export 'package:is_tool_expression_vocabulary/is_tool_expression_vocabulary.dart'
-    show Expression, ParameterName, RecordKey, Value;
-
 export 'src/input.dart';
 export 'src/one_action_tool.dart';
 export 'src/output.dart';
